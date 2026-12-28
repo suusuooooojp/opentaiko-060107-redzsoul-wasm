@@ -21,6 +21,7 @@
   <ItemGroup>
     <Compile Include="../OpenTaiko-0.6.0.107/OpenTaiko/src/**/*.cs" Link="src/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="AssemblyInfo.cs" />
+    <Compile Include="BrowserLuaBG.cs" />
   </ItemGroup>
 
   <ItemGroup>

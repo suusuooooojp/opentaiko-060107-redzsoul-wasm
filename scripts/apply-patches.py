@@ -190,10 +190,34 @@ patch_file("OpenTaiko/src/Lua/CLuaScript.cs", [
     ),
 ])
 
-# 11. OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs (same NLua reverse-P/Invoke guard)
+# 11. OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs (real Lua 5.4.7 + UnmanagedCallersOnly bridge)
 patch_file("OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs", [
     (
+        "\tprotected Lua LuaScript;",
+        "\tprotected Lua LuaScript;\n#if BROWSER\n\tprivate BrowserLuaBG? _browserLua;\n#endif"
+    ),
+    (
         "\t\tLuaScript = new Lua();",
-        "#if BROWSER\n\t\tif (OperatingSystem.IsBrowser()) {\n\t\t\tTrace.TraceWarning(\"[wasm] NLua reverse-P/Invoke unavailable in interp mode; skipping ScriptBG Lua for \" + filePath);\n\t\t\treturn;\n\t\t}\n#endif\n\t\tLuaScript = new Lua();"
+        "#if BROWSER\n\t\tif (OperatingSystem.IsBrowser()) {\n\t\t\tvar api = File.Exists(\"BGScriptAPI.lua\") ? File.ReadAllText(\"BGScriptAPI.lua\", Encoding.UTF8) : \"\";\n\t\t\tvar src = File.ReadAllText(filePath, Encoding.UTF8);\n\t\t\t_browserLua = new BrowserLuaBG(new ScriptBGFunc(Textures, Path.GetDirectoryName(filePath) ?? \"\"), api + \"\\n\" + src, this.FilePathShort);\n\t\t\treturn;\n\t\t}\n#endif\n\t\tLuaScript = new Lua();"
+    ),
+    (
+        "return LuaScript != null;",
+        "return LuaScript != null || (_browserLua?.IsValid ?? false);"
+    ),
+    (
+        "\t\tLuaScript?.Dispose();",
+        "\t\tLuaScript?.Dispose();\n#if BROWSER\n\t\t_browserLua?.Dispose();\n\t\t_browserLua = null;\n#endif"
+    ),
+    (
+        "\tpublic void Init() {\n\t\tif (LuaScript == null) return;",
+        "\tpublic void Init() {\n#if BROWSER\n\t\tif (_browserLua != null) {\n\t\t\t_browserLua.SetConstValues(OpenTaiko.ConfigIni.nPlayerCount, OpenTaiko.P1IsBlue(), OpenTaiko.ConfigIni.sLang, OpenTaiko.ConfigIni.SimpleMode);\n\t\t\t_browserLua.UpdateValues(OpenTaiko.FPS.DeltaTime, OpenTaiko.FPS.NowFPS);\n\t\t\t_browserLua.CallGlobal(\"init\");\n\t\t\treturn;\n\t\t}\n#endif\n\t\tif (LuaScript == null) return;"
+    ),
+    (
+        "\tpublic void Update() {\n\t\tif (LuaScript == null) return;",
+        "\tpublic void Update() {\n#if BROWSER\n\t\tif (_browserLua != null) {\n\t\t\t_browserLua.UpdateValues(OpenTaiko.FPS.DeltaTime, OpenTaiko.FPS.NowFPS);\n\t\t\t_browserLua.CallGlobal(\"update\");\n\t\t\treturn;\n\t\t}\n#endif\n\t\tif (LuaScript == null) return;"
+    ),
+    (
+        "\tpublic void Draw() => RunLuaCode(LuaDraw);",
+        "\tpublic void Draw() {\n#if BROWSER\n\t\tif (_browserLua != null) { _browserLua.CallGlobal(\"draw\"); return; }\n#endif\n\t\tRunLuaCode(LuaDraw);\n\t}"
     ),
 ])

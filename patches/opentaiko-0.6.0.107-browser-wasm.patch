@@ -393,19 +393,92 @@ index 40034d6..433cdb7 100644
  		} catch (Exception exception) {
  			this.Songs管理.listSongsDB = new();
 diff --git a/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs b/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
-index ee68600..907daa2 100644
+index ee68600..f7a97b8 100644
 --- a/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
 +++ b/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
-@@ -145,6 +145,12 @@ class ScriptBG : IDisposable {
+@@ -114,6 +114,9 @@ class ScriptBG : IDisposable {
+ 	public Dictionary<string, CTexture> Textures;
+ 
+ 	protected Lua LuaScript;
++#if BROWSER
++	private BrowserLuaBG? _browserLua;
++#endif
+ 	protected string FilePath;
+ 	protected string FilePathShort;
+ 
+@@ -145,6 +148,14 @@ class ScriptBG : IDisposable {
  
  		if (!File.Exists(filePath)) return;
  
 +#if BROWSER
 +		if (OperatingSystem.IsBrowser()) {
-+			Trace.TraceWarning("[wasm] NLua reverse-P/Invoke unavailable in interp mode; skipping ScriptBG Lua for " + filePath);
++			var api = File.Exists("BGScriptAPI.lua") ? File.ReadAllText("BGScriptAPI.lua", Encoding.UTF8) : "";
++			var src = File.ReadAllText(filePath, Encoding.UTF8);
++			_browserLua = new BrowserLuaBG(new ScriptBGFunc(Textures, Path.GetDirectoryName(filePath) ?? ""), api + "\n" + src, this.FilePathShort);
 +			return;
 +		}
 +#endif
  		LuaScript = new Lua();
  		LuaScript.State.Encoding = Encoding.UTF8;
  		LuaSecurity.Secure(LuaScript);
+@@ -172,7 +183,7 @@ class ScriptBG : IDisposable {
+ 		}
+ 	}
+ 	public bool Exists() {
+-		return LuaScript != null;
++		return LuaScript != null || (_browserLua?.IsValid ?? false);
+ 	}
+ 
+ 	protected object[]? RunLuaCode(NamedLuaFunction luaFunction, params object[] args) {
+@@ -198,6 +209,10 @@ class ScriptBG : IDisposable {
+ 		Trace.TraceError($"Full script path: {this.FilePath}");
+ 		Trace.TraceError(exception.StackTrace);
+ 		LuaScript?.Dispose();
++#if BROWSER
++		_browserLua?.Dispose();
++		_browserLua = null;
++#endif
+ 		LuaScript = null;
+ 	}
+ 	public void Dispose() {
+@@ -226,6 +241,14 @@ class ScriptBG : IDisposable {
+ 	public void ClearIn(int player) => RunLuaCode(LuaClearIn, player);
+ 	public void ClearOut(int player) => RunLuaCode(LuaClearOut, player);
+ 	public void Init() {
++#if BROWSER
++		if (_browserLua != null) {
++			_browserLua.SetConstValues(OpenTaiko.ConfigIni.nPlayerCount, OpenTaiko.P1IsBlue(), OpenTaiko.ConfigIni.sLang, OpenTaiko.ConfigIni.SimpleMode);
++			_browserLua.UpdateValues(OpenTaiko.FPS.DeltaTime, OpenTaiko.FPS.NowFPS);
++			_browserLua.CallGlobal("init");
++			return;
++		}
++#endif
+ 		if (LuaScript == null) return;
+ 		try {
+ 			// Preprocessing
+@@ -267,6 +290,13 @@ class ScriptBG : IDisposable {
+ 	}
+ 
+ 	public void Update() {
++#if BROWSER
++		if (_browserLua != null) {
++			_browserLua.UpdateValues(OpenTaiko.FPS.DeltaTime, OpenTaiko.FPS.NowFPS);
++			_browserLua.CallGlobal("update");
++			return;
++		}
++#endif
+ 		if (LuaScript == null) return;
+ 		try {
+ 			float currentFloorPositionMax140 = 0;
+@@ -308,5 +338,10 @@ class ScriptBG : IDisposable {
+ 			Crash(ex);
+ 		}
+ 	}
+-	public void Draw() => RunLuaCode(LuaDraw);
++	public void Draw() {
++#if BROWSER
++		if (_browserLua != null) { _browserLua.CallGlobal("draw"); return; }
++#endif
++		RunLuaCode(LuaDraw);
++	}
+ }
