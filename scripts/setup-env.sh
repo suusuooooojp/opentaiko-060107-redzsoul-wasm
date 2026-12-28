@@ -8,7 +8,8 @@ export EMSDK_PACK_DIR="/opt/dotnet/packs/Microsoft.NET.Runtime.Emscripten.3.1.56
 export EMSDK_CACHE_DIR="/opt/dotnet/packs/Microsoft.NET.Runtime.Emscripten.3.1.56.Cache.linux-x64/10.0.16/tools"
 export EMSDK_NODE_DIR="/opt/dotnet/packs/Microsoft.NET.Runtime.Emscripten.3.1.56.Node.linux-x64/10.0.16/tools"
 export EMSCRIPTEN="$EMSDK_PACK_DIR/emscripten"
-export EM_CACHE="$EMSDK_CACHE_DIR/emscripten/cache"
+export EM_CACHE="${EM_CACHE:-/tmp/otk-emscripten-cache}"
+mkdir -p "$EM_CACHE"
 
 HOST_NODE="$(command -v node || true)"
 if [ -n "$HOST_NODE" ] && "$HOST_NODE" -e 'console.log(1)' >/dev/null 2>&1; then

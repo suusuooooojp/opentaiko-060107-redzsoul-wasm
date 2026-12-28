@@ -23,9 +23,9 @@ int otk_lmdb_selftest(const char* dir_path) {
     rc = mdb_env_set_mapsize(env, 1024 * 1024);
     if (rc != 0) { mdb_env_close(env); return rc; }
 
-    rc = mdb_env_open(env, dir_path, MDB_NOSUBDIR | MDB_NOLOCK, 0644);
+    rc = mdb_env_open(env, dir_path, MDB_NOLOCK | MDB_WRITEMAP, 0644);
     if (rc != 0) {
-        /* Retry as directory */
+        /* Fallback without MDB_WRITEMAP */
         rc = mdb_env_open(env, dir_path, MDB_NOLOCK, 0644);
         if (rc != 0) { mdb_env_close(env); return rc; }
     }
