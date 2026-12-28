@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <BuildingAsLibrary>true</BuildingAsLibrary>
+    <AssemblyName>FDK</AssemblyName>
+    <RootNamespace>FDK</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);BROWSER;OTK_WASM</DefineConstants>
+    <NoWarn>$(NoWarn);CS0109;CS0168;CS0169;CS0219;CS0414;CS0649;CS8600;CS8601;CS8602;CS8603;CS8604;CS8610;CS8618;CS8625;CS8765;CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../OpenTaiko-0.6.0.107/FDK/src/**/*.cs" Link="src/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="WebGL2Context.cs" />
+    <Compile Include="BrowserInputBridge.cs" />
+    <Compile Include="WebAudioHooks.cs" />
+    <EmbeddedResource Include="../OpenTaiko-0.6.0.107/FDK/mplus-1p-medium.ttf" LogicalName="FDK.mplus-1p-medium.ttf" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="managed-midi" Version="1.10.1" />
+    <PackageReference Include="ReadJEnc" Version="1.3.1.2" />
+    <PackageReference Include="Silk.NET.OpenGLES" Version="2.21.0" />
+    <PackageReference Include="Silk.NET.OpenGLES.Extensions.ImGui" Version="2.21.0" />
+    <PackageReference Include="Silk.NET.Windowing" Version="2.21.0" />
+    <PackageReference Include="Silk.NET.Maths" Version="2.21.0" />
+    <PackageReference Include="Silk.NET.Input" Version="2.21.0" />
+    <PackageReference Include="ImGui.NET" Version="1.89.9.3" />
+    <PackageReference Include="ManagedBass" Version="3.1.1" />
+    <PackageReference Include="ManagedBass.Fx" Version="3.1.1" />
+    <PackageReference Include="ManagedBass.Wasapi" Version="3.1.1" />
+    <PackageReference Include="ManagedBass.Asio" Version="3.1.1" />
+    <PackageReference Include="ManagedBass.Mix" Version="3.1.1" />
+    <PackageReference Include="SkiaSharp" Version="2.88.8" />
+    <PackageReference Include="FFmpeg.AutoGen" Version="5.1.1" />
+  </ItemGroup>
+</Project>

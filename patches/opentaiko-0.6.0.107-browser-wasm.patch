@@ -1,0 +1,265 @@
+diff --git a/FDK/src/01.Framework/Core/Game.cs b/FDK/src/01.Framework/Core/Game.cs
+index 3d02407..66b75e1 100644
+--- a/FDK/src/01.Framework/Core/Game.cs
++++ b/FDK/src/01.Framework/Core/Game.cs
+@@ -301,6 +301,13 @@ public abstract class Game : IDisposable {
+ 
+ 		MainThreadID = Thread.CurrentThread.ManagedThreadId;
+ 		Configuration();
++#if BROWSER
++		if (OperatingSystem.IsBrowser()) {
++			ViewPortSize = WindowSize;
++			ViewPortOffset = new Vector2D<int>(0, 0);
++			return;
++		}
++#endif
+ 
+ 		//GlfwProvider.GLFW.Value.WindowHint(WindowHintContextApi.ContextCreationApi, ContextApi.EglContextApi);
+ 
+@@ -371,11 +378,11 @@ public abstract class Game : IDisposable {
+ 	/// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+ 	/// </summary>
+ 	public void Dispose() {
+-		Window_.Dispose();
++		Window_?.Dispose();
+ 	}
+ 
+ 	public void Exit() {
+-		Window_.Close();
++		Window_?.Close();
+ 	}
+ 
+ 	protected void ToggleWindowMode() {
+@@ -458,6 +465,40 @@ public abstract class Game : IDisposable {
+ 	}
+ 
+ 
++	public void BrowserInit(int width, int height) {
++		WindowSize = new Vector2D<int>(width, height);
++		ViewPortSize = new Vector2D<int>(width, height);
++		ViewPortOffset = new Vector2D<int>(0, 0);
++		Context = new WebGL2Context("#canvas", true, false);
++		Context.MakeCurrent();
++		Gl = GL.GetApi(Context);
++		Gl.Enable(GLEnum.Blend);
++		BlendHelper.SetBlend(BlendType.Normal);
++		CTexture.Init();
++		Gl.ClearColor(0.0f, 0.0f, 0.0f, 1.0f);
++		Gl.Viewport(0, 0, (uint)width, (uint)height);
++		Initialize();
++		LoadContent();
++	}
++
++	public void BrowserUpdate(double deltaTime, double totalMs) {
++		dbTimeMs = totalMs;
++		TimeMs = (long)totalMs;
++		Update();
++	}
++
++	public void BrowserRender(double deltaTime) {
++		Camera = Matrix4X4<float>.Identity;
++		Gl.ClearColor(BorderColor.Red, BorderColor.Green, BorderColor.Blue, BorderColor.Alpha);
++		if (AsyncActions.Count > 0) {
++			var a = AsyncActions[0];
++			AsyncActions.RemoveAt(0);
++			a?.Invoke();
++		}
++		Gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
++		Draw();
++	}
++
+ 	public void Window_Load() {
+ 		Window_.SetWindowIcon(new ReadOnlySpan<RawImage>(GetIconData(strIconFileName)));
+ 
+diff --git a/FDK/src/02.Input/CInputKeyboard.cs b/FDK/src/02.Input/CInputKeyboard.cs
+index 8811f77..d5aca86 100644
+--- a/FDK/src/02.Input/CInputKeyboard.cs
++++ b/FDK/src/02.Input/CInputKeyboard.cs
+@@ -3,6 +3,21 @@
+ namespace FDK;
+ 
+ public class CInputKeyboard : CInputButtonsBase, IInputDevice, IDisposable {
++	private CInputKeyboard() : base(144) {
++		this.CurrentType = InputDeviceType.Keyboard;
++		this.GUID = "browser-keyboard";
++		this.ID = 0;
++		this.Name = "Browser DOM Keyboard";
++	}
++
++	public static CInputKeyboard CreateBrowserKeyboard() => new CInputKeyboard();
++
++	public void PushBrowserKey(SlimDXKeys.Key keyNum, bool pressed) {
++		if ((int)keyNum >= this.ButtonStates.Length || keyNum == SlimDXKeys.Key.Unknown) return;
++		if (pressed) base.ButtonDown((int)keyNum);
++		else base.ButtonUp((int)keyNum);
++	}
++
+ 	public CInputKeyboard(IKeyboard keyboard) : base(144) {
+ 		this.Device = keyboard;
+ 		this.CurrentType = InputDeviceType.Keyboard;
+diff --git a/FDK/src/02.Input/CInputManager.cs b/FDK/src/02.Input/CInputManager.cs
+index 994f276..8b2c350 100644
+--- a/FDK/src/02.Input/CInputManager.cs
++++ b/FDK/src/02.Input/CInputManager.cs
+@@ -28,6 +28,17 @@ public class CInputManager : IDisposable {
+ 	}
+ 
+ 	public void Initialize(IWindow window, bool useBufferedInput, bool bUseMidiIn, float controller_deadzone) {
++#if BROWSER
++		if (OperatingSystem.IsBrowser() || window == null) {
++			this.InputDevices = new List<IInputDevice>(2);
++			var kb = CInputKeyboard.CreateBrowserKeyboard();
++			BrowserInputBridge.OnKeyInput = (k, p) => kb.PushBrowserKey(k, p);
++			this.InputDevices.Add(kb);
++			Deadzone = controller_deadzone;
++			Trace.TraceInformation("Browser DOM Input initialized (1 device).");
++			return;
++		}
++#endif
+ 		Context = window.CreateInput();
+ 		Context.ConnectionChanged += this.ConnectionChanged;
+ 		Deadzone = controller_deadzone;
+diff --git a/FDK/src/03.Sound/CSound.cs b/FDK/src/03.Sound/CSound.cs
+index 197124a..0c6cb9e 100644
+--- a/FDK/src/03.Sound/CSound.cs
++++ b/FDK/src/03.Sound/CSound.cs
+@@ -37,6 +37,9 @@ public class CSound : IDisposable {
+ 	private static readonly Lufs DefaultGain = new Lufs(0.0);
+ 
+ 	public readonly ESoundGroup SoundGroup;
++	internal int WebAudioId = -1;
++	internal string strファイル名 = "";
++	internal void SetWebAudioDurationMs(int ms) { this.TotalPlayTime = ms; }
+ 
+ 	#region [ DTXMania用拡張 ]
+ 
+@@ -301,11 +304,13 @@ public class CSound : IDisposable {
+ 		cs.tDispose();
+ 	}
+ 	public void PlayStart() {
++		if (WebAudioHooks.Enabled && WebAudioId > 0) { WebAudioHooks.Play?.Invoke(WebAudioId, true, false); return; }
+ 		tSetPositonToBegin();
+ 		if (!b速度上げすぎ問題)
+ 			tPlaySound(false);
+ 	}
+ 	public void PlayStart(bool looped) {
++		if (WebAudioHooks.Enabled && WebAudioId > 0) { WebAudioHooks.Play?.Invoke(WebAudioId, true, looped); return; }
+ 		if (IsBassSound) {
+ 			if (looped) {
+ 				Bass.ChannelFlags(this.hBassStream, BassFlags.Loop, BassFlags.Loop);
+@@ -317,10 +322,12 @@ public class CSound : IDisposable {
+ 		tPlaySound(looped);
+ 	}
+ 	public void Stop() {
++		if (WebAudioHooks.Enabled && WebAudioId > 0) { WebAudioHooks.Stop?.Invoke(WebAudioId); return; }
+ 		tStopSound();
+ 		tSetPositonToBegin();
+ 	}
+ 	public void Pause() {
++		if (WebAudioHooks.Enabled && WebAudioId > 0) { WebAudioHooks.Pause?.Invoke(WebAudioId); this.PauseCount++; return; }
+ 		tStopSound(true);
+ 		this.PauseCount++;
+ 	}
+@@ -344,6 +351,7 @@ public class CSound : IDisposable {
+ 	}
+ 	public bool IsPlaying {
+ 		get {
++			if (WebAudioHooks.Enabled && WebAudioId > 0) return WebAudioHooks.IsPlaying?.Invoke(WebAudioId) ?? false;
+ 			// 基本的にはBASS_ACTIVE_PLAYINGなら再生中だが、最後まで再生しきったchannelも
+ 			// BASS_ACTIVE_PLAYINGのままになっているので、小細工が必要。
+ 			bool ret = (BassMixExtensions.ChannelIsPlaying(this.hBassStream));
+@@ -377,6 +385,7 @@ public class CSound : IDisposable {
+ 		//Debug.WriteLine( "Disposed: " + _bインスタンス削除 + " : " + Path.GetFileName( this.strファイル名 ) );
+ 	}
+ 	public void tPlaySound() {
++		if (WebAudioHooks.Enabled && WebAudioId > 0) { WebAudioHooks.Play?.Invoke(WebAudioId, false, false); return; }
+ 		tPlaySound(false);
+ 	}
+ 	private void tPlaySound(bool bループする) {
+@@ -413,6 +422,7 @@ public class CSound : IDisposable {
+ 		}
+ 	}
+ 	public void tStopSound() {
++		if (WebAudioHooks.Enabled && WebAudioId > 0) { WebAudioHooks.Stop?.Invoke(WebAudioId); return; }
+ 		tStopSound(false);
+ 	}
+ 	public void tStopSound(bool pause) {
+diff --git a/FDK/src/03.Sound/SoundManager.cs b/FDK/src/03.Sound/SoundManager.cs
+index 0fac1ef..962a90a 100644
+--- a/FDK/src/03.Sound/SoundManager.cs
++++ b/FDK/src/03.Sound/SoundManager.cs
+@@ -301,6 +301,13 @@ public class SoundManager   // : CSound
+ 		//-----------------
+ 		switch (SoundDeviceType) {
+ 			case ESoundDeviceType.Bass:
++#if BROWSER
++				if (OperatingSystem.IsBrowser() || WebAudioHooks.Enabled) {
++					SoundDevice = new CSoundDeviceWebAudio();
++					SoundDeviceType = ESoundDeviceType.Bass;
++					break;
++				}
++#endif
+ 				SoundDevice = new CSoundDeviceBASS(SoundDelayBASS, SoundUpdatePeriodBASS);
+ 				break;
+ 
+diff --git a/FDK/src/04.Graphics/CVideoDecoder.cs b/FDK/src/04.Graphics/CVideoDecoder.cs
+index ee22568..dde8c35 100644
+--- a/FDK/src/04.Graphics/CVideoDecoder.cs
++++ b/FDK/src/04.Graphics/CVideoDecoder.cs
+@@ -12,6 +12,12 @@ namespace FDK;
+ /// </summary>
+ public unsafe class CVideoDecoder : IDisposable {
+ 	public CVideoDecoder(string filename) {
++#if BROWSER
++		if (OperatingSystem.IsBrowser()) {
++			Trace.TraceWarning("Video decoding (FFmpeg) is unavailable in browser-wasm: " + filename);
++			return;
++		}
++#endif
+ 		if (!File.Exists(filename))
+ 			throw new FileNotFoundException(filename + " not found...");
+ 
+diff --git a/OpenTaiko/src/Common/OpenTaiko.cs b/OpenTaiko/src/Common/OpenTaiko.cs
+index 000a829..aa69f68 100644
+--- a/OpenTaiko/src/Common/OpenTaiko.cs
++++ b/OpenTaiko/src/Common/OpenTaiko.cs
+@@ -1974,9 +1974,11 @@ internal class OpenTaiko : Game {
+ 				try {
+ #pragma warning disable SYSLIB0011
+ 					if (EnumSongs.IsSongListEnumCompletelyDone) {
++#if !BROWSER
+ 						BinaryFormatter songlistdb_ = new BinaryFormatter();
+ 						using Stream songlistdb = File.OpenWrite($"{OpenTaiko.strEXEのあるフォルダ}songlist.db");
+ 						songlistdb_.Serialize(songlistdb, Songs管理.listSongsDB);
++#endif
+ 					}
+ #pragma warning restore SYSLIB0011
+ 
+diff --git a/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs b/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
+index 40034d6..2e66191 100644
+--- a/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
++++ b/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
+@@ -425,9 +425,11 @@ internal class CEnumSongs                           // #27060 2011.2.7 yyagi 曲
+ 	/// 曲リストのserialize
+ 	/// </summary>
+ 	private void SerializeSongList() {
++#if !BROWSER
+ 		BinaryFormatter songlistdb_ = new BinaryFormatter();
+ 		using Stream songlistdb = File.OpenWrite($"{OpenTaiko.strEXEのあるフォルダ}songlist.db");
+ 		songlistdb_.Serialize(songlistdb, Songs管理.listSongsDB);
++#endif
+ 	}
+ 
+ 	/// <summary>
+@@ -438,9 +440,11 @@ internal class CEnumSongs                           // #27060 2011.2.7 yyagi 曲
+ 	public void Deserialize() {
+ 		try {
+ 			if (File.Exists($"{OpenTaiko.strEXEのあるフォルダ}songlist.db")) {
++#if !BROWSER
+ 				BinaryFormatter songlistdb_ = new BinaryFormatter();
+ 				using Stream songlistdb = File.OpenRead($"{OpenTaiko.strEXEのあるフォルダ}songlist.db");
+ 				this.Songs管理.listSongsDB = (Dictionary<string, CSongListNode>)songlistdb_.Deserialize(songlistdb);
++#endif
+ 			}
+ 		} catch (Exception exception) {
+ 			this.Songs管理.listSongsDB = new();

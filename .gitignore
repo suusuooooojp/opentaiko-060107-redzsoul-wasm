@@ -8,8 +8,8 @@ render-dist/
 *.tmp
 
 # External sources / large assets fetched by scripts
-OpenTaiko-0.6.0.107/
-RedzSoul-OpenTaiko-Skin/
+OpenTaiko-0.6.0.107
+RedzSoul-OpenTaiko-Skin
 native/src/
 native/build/
 native/lib/*.a
