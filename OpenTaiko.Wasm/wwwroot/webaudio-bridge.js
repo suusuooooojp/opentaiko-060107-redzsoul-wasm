@@ -98,6 +98,46 @@ export async function waDecodeAudio(bytes, groupId = 0) {
   return id;
 }
 
+export function waRegisterAndDecode(bytes, groupId = 0) {
+  const ctx = ensureContext();
+  const id = state.nextId++;
+  const entry = {
+    source: null,
+    gain: null,
+    panner: null,
+    startedAt: 0,
+    pauseOffset: 0,
+    rate: 1.0,
+    loop: false,
+    playing: false,
+    paused: false,
+    volume: 1.0,
+    pan: 0.0,
+    group: groupId,
+    decoding: true,
+    pendingPlay: null,
+  };
+  state.sources.set(id, entry);
+
+  const copy = new Uint8Array(bytes.length);
+  copy.set(bytes);
+  ctx.decodeAudioData(copy.buffer).then((buffer) => {
+    if (!state.sources.has(id)) return; // disposed before decode completed
+    state.buffers.set(id, buffer);
+    entry.decoding = false;
+    if (entry.pendingPlay) {
+      const { fromStart, loop } = entry.pendingPlay;
+      entry.pendingPlay = null;
+      waPlay(id, fromStart, loop);
+    }
+  }).catch((err) => {
+    entry.decoding = false;
+    console.warn("[WebAudio] decodeAudioData failed for id=" + id, err);
+  });
+
+  return id;
+}
+
 export function waGetDurationMs(id) {
   const buf = state.buffers.get(id);
   return buf ? buf.duration * 1000.0 : 0;
@@ -107,7 +147,14 @@ export function waPlay(id, fromStart = true, loop = false) {
   const ctx = ensureContext();
   const buf = state.buffers.get(id);
   const entry = state.sources.get(id);
-  if (!buf || !entry) return false;
+  if (!entry) return false;
+  if (!buf) {
+    if (entry.decoding) {
+      entry.pendingPlay = { fromStart, loop };
+      return true;
+    }
+    return false;
+  }
 
   if (ctx.state === "suspended") {
     ctx.resume().catch(() => {});
@@ -165,6 +212,7 @@ export function waPlay(id, fromStart = true, loop = false) {
 export function waStop(id) {
   const entry = state.sources.get(id);
   if (!entry) return;
+  entry.pendingPlay = null;
   if (entry.source) {
     try { entry.source.stop(); } catch (_) {}
     try { entry.source.disconnect(); } catch (_) {}
@@ -178,7 +226,9 @@ export function waStop(id) {
 export function waPause(id) {
   const ctx = state.ctx;
   const entry = state.sources.get(id);
-  if (!ctx || !entry || !entry.playing) return;
+  if (!ctx || !entry) return;
+  entry.pendingPlay = null;
+  if (!entry.playing) return;
   entry.pauseOffset = (ctx.currentTime - entry.startedAt) * entry.rate;
   if (entry.source) {
     try { entry.source.stop(); } catch (_) {}
@@ -253,6 +303,7 @@ window.__otkWebAudio = {
   waSetMasterVolume,
   waSetGroupVolume,
   waDecodeAudio,
+  waRegisterAndDecode,
   waGetDurationMs,
   waPlay,
   waStop,

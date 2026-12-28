@@ -12,9 +12,87 @@ function setStatus(msg) {
 window.__otkStatus = {
   phase: "booting",
   ready: false,
+  gameState: null,
+  assetsMounted: 0,
+  assetsTotal: 0,
   errors: [],
   checks: {},
 };
+
+function ensureDir(FS, dirPath) {
+  const parts = dirPath.split("/").filter(Boolean);
+  let cur = "";
+  for (const p of parts) {
+    cur += "/" + p;
+    try {
+      FS.mkdir(cur);
+    } catch (_) {
+      // already exists
+    }
+  }
+}
+
+async function mountAssetManifest(Module) {
+  const FS = Module?.FS;
+  if (!FS) {
+    console.warn("[OpenTaiko-WASM] Emscripten FS not exposed; skipping asset mount.");
+    return;
+  }
+  let manifest;
+  try {
+    const res = await fetch("./assets/manifest.json", { cache: "no-store" });
+    if (!res.ok) {
+      console.log("[OpenTaiko-WASM] No ./assets/manifest.json found (" + res.status + ") — running subsystem verification mode.");
+      return;
+    }
+    manifest = await res.json();
+  } catch (err) {
+    console.log("[OpenTaiko-WASM] Asset manifest fetch skipped:", err.message || err);
+    return;
+  }
+
+  const files = Array.isArray(manifest?.files) ? manifest.files : [];
+  if (files.length === 0) return;
+
+  const root = manifest.root || "/opentaiko";
+  ensureDir(FS, root);
+  window.__otkStatus.assetsTotal = files.length;
+  setStatus(`Mounting ${files.length} OpenTaiko + RedzSoul assets into VFS...`);
+
+  const concurrency = 12;
+  let idx = 0;
+  let mounted = 0;
+
+  async function worker() {
+    while (idx < files.length) {
+      const i = idx++;
+      const rel = files[i];
+      const url = "./assets/" + rel.split("/").map(encodeURIComponent).join("/");
+      try {
+        const res = await fetch(url);
+        if (!res.ok) {
+          console.warn(`[assets] HTTP ${res.status} for ${rel}`);
+          continue;
+        }
+        const buf = new Uint8Array(await res.arrayBuffer());
+        const dest = `${root}/${rel}`;
+        const slash = dest.lastIndexOf("/");
+        if (slash > 0) ensureDir(FS, dest.slice(0, slash));
+        FS.writeFile(dest, buf);
+        mounted++;
+        window.__otkStatus.assetsMounted = mounted;
+        if (mounted % 50 === 0 || mounted === files.length) {
+          setStatus(`Mounted ${mounted}/${files.length} assets into VFS...`);
+        }
+      } catch (err) {
+        console.warn(`[assets] Failed to mount ${rel}:`, err);
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, () => worker()));
+  console.log(`[OpenTaiko-WASM] Mounted ${mounted}/${files.length} assets under ${root}`);
+}
 
 try {
   setStatus("Initializing Web Audio API bridge...");
@@ -22,6 +100,7 @@ try {
   window.__otkStatus.checks.webaudio = waInfo;
 
   setStatus("Starting .NET 10 browser-wasm runtime...");
+  let emModule = null;
   const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotnet
     .withDiagnosticTracing(false)
     .withConfig({
@@ -36,6 +115,9 @@ try {
         console.error("[wasm-err]", txt);
         window.__otkStatus.errors.push(String(txt));
       },
+      onRuntimeInitialized: function () {
+        emModule = this;
+      },
     })
     .create();
 
@@ -45,6 +127,7 @@ try {
     waSetMasterVolume: (vol) => webaudio.waSetMasterVolume(vol),
     waSetGroupVolume: (g, vol) => webaudio.waSetGroupVolume(g, vol),
     waDecodeAudio: (bytes, g) => webaudio.waDecodeAudio(bytes, g),
+    waRegisterAndDecode: (bytes, g) => webaudio.waRegisterAndDecode(bytes, g),
     waGetDurationMs: (id) => webaudio.waGetDurationMs(id),
     waPlay: (id, fromStart, loop) => webaudio.waPlay(id, fromStart, loop),
     waStop: (id) => webaudio.waStop(id),
@@ -70,6 +153,17 @@ try {
         console.error("Failed to parse checks JSON", e);
       }
     },
+    reportGameStateJson: (json) => {
+      try {
+        const parsed = JSON.parse(json);
+        window.__otkStatus.gameState = parsed;
+        if (parsed.ok) window.__otkStatus.phase = "running";
+        else window.__otkStatus.phase = "game_error";
+        console.log("[OpenTaiko-WASM] GameState:", parsed);
+      } catch (e) {
+        console.error("Failed to parse game state JSON", e);
+      }
+    },
     getCanvasSize: () => `${canvas.width}x${canvas.height}`,
     fetchBinaryAsset: async (url) => {
       const res = await fetch(url);
@@ -82,8 +176,14 @@ try {
   const exports = await getAssemblyExports(config.mainAssemblyName);
   window.__otkExports = exports;
 
+  // Mount assets into MEMFS before running OpenTaiko Main
+  await mountAssetManifest(emModule || globalThis.Module);
+
   // Wire keyboard input forwarding
   window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
     if (exports?.OpenTaikoWasm?.HostExports?.OnKeyEvent) {
       exports.OpenTaikoWasm.HostExports.OnKeyEvent(e.code, true, e.repeat);
     }
@@ -97,7 +197,7 @@ try {
   setStatus("Running OpenTaiko.Wasm Main...");
   await runMain(config.mainAssemblyName, []);
 
-  // Start animation loop if exported
+  // Start animation loop
   if (exports?.OpenTaikoWasm?.HostExports?.TickFrame) {
     let last = performance.now();
     const loop = (now) => {

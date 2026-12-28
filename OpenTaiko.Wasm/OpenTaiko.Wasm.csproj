@@ -16,6 +16,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../FDK.Wasm/FDK.Wasm.csproj" />
+    <ProjectReference Include="../OpenTaiko.Core.Wasm/OpenTaiko.Core.Wasm.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="2.88.8" />
     <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="2.88.8" />
     <PackageReference Include="HarfBuzzSharp" Version="7.3.0.2" />
@@ -38,4 +43,17 @@
     <NativeFileReference Include="$(NuGetPackageRoot)skiasharp.nativeassets.webassembly/2.88.8/build/netstandard1.0/libSkiaSharp.a/3.1.7/libSkiaSharp.a" />
     <NativeFileReference Include="$(NuGetPackageRoot)harfbuzzsharp.nativeassets.webassembly/7.3.0.2/build/netstandard1.0/libHarfBuzzSharp.a/3.1.7/libHarfBuzzSharp.a" />
   </ItemGroup>
+
+  <!-- Exclude non-browser desktop P/Invoke wrapper assemblies (Silk.NET.SDL, AlsaSharp) from the native callback table scan -->
+  <Target Name="_ExcludeDesktopPInvokeAssemblies" BeforeTargets="_GenerateManagedToNative">
+    <ItemGroup>
+      <_DeferredDesktopAssemblies Include="@(_WasmAssembliesInternal)" Condition="'%(Filename)' == 'Silk.NET.SDL' Or '%(Filename)' == 'AlsaSharp'" />
+      <_WasmAssembliesInternal Remove="@(_DeferredDesktopAssemblies)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_RestoreDesktopPInvokeAssemblies" AfterTargets="_GenerateManagedToNative">
+    <ItemGroup>
+      <_WasmAssembliesInternal Include="@(_DeferredDesktopAssemblies)" />
+    </ItemGroup>
+  </Target>
 </Project>

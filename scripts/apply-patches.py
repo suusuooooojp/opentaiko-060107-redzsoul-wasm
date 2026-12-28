@@ -112,11 +112,15 @@ patch_file("FDK/src/04.Graphics/CVideoDecoder.cs", [
     ),
 ])
 
-# 7. OpenTaiko/src/Common/OpenTaiko.cs (skip BinaryFormatter + honor browser VFS path)
+# 7. OpenTaiko/src/Common/OpenTaiko.cs (skip BinaryFormatter, DiscordRPC, HttpListener on browser-wasm)
 patch_file("OpenTaiko/src/Common/OpenTaiko.cs", [
     (
         "\t\t\t\t\t\tBinaryFormatter songlistdb_ = new BinaryFormatter();\n\t\t\t\t\t\tusing Stream songlistdb = File.OpenWrite($\"{OpenTaiko.strEXEのあるフォルダ}songlist.db\");\n\t\t\t\t\t\tsonglistdb_.Serialize(songlistdb, Songs管理.listSongsDB);",
         "#if !BROWSER\n\t\t\t\t\t\tBinaryFormatter songlistdb_ = new BinaryFormatter();\n\t\t\t\t\t\tusing Stream songlistdb = File.OpenWrite($\"{OpenTaiko.strEXEのあるフォルダ}songlist.db\");\n\t\t\t\t\t\tsonglistdb_.Serialize(songlistdb, Songs管理.listSongsDB);\n#endif"
+    ),
+    (
+        "\t\t#region [ Discord Rpc initialisation]\n\t\tDiscordClient = new DiscordRpcClient(\"939341030141096007\");\n\t\tDiscordClient?.Initialize();\n\t\tStartupTime = DateTime.UtcNow;\n\t\tDiscordClient?.SetPresence(new RichPresence() {\n\t\t\tDetails = \"\",\n\t\t\tState = \"Startup\",\n\t\t\tTimestamps = new Timestamps(OpenTaiko.StartupTime),\n\t\t\tAssets = new Assets() {\n\t\t\t\tLargeImageKey = OpenTaiko.LargeImageKey,\n\t\t\t\tLargeImageText = OpenTaiko.LargeImageText,\n\t\t\t}\n\t\t});\n\t\t#endregion\n\n\t\t// Set up the HTTP server.\n\t\tOpenTaiko.HttpEventReporter = new HttpEventReporter(\"localhost\", OpenTaiko.ConfigIni.nGameEventBroadcastingPort);\n\t\tif (OpenTaiko.ConfigIni.bEnableGameEventBroadcasting)\n\t\t\tOpenTaiko.HttpEventReporter.StartListening();",
+        "\t\t#region [ Discord Rpc initialisation]\n\t\tStartupTime = DateTime.UtcNow;\n#if !BROWSER\n\t\tDiscordClient = new DiscordRpcClient(\"939341030141096007\");\n\t\tDiscordClient?.Initialize();\n\t\tDiscordClient?.SetPresence(new RichPresence() {\n\t\t\tDetails = \"\",\n\t\t\tState = \"Startup\",\n\t\t\tTimestamps = new Timestamps(OpenTaiko.StartupTime),\n\t\t\tAssets = new Assets() {\n\t\t\t\tLargeImageKey = OpenTaiko.LargeImageKey,\n\t\t\t\tLargeImageText = OpenTaiko.LargeImageText,\n\t\t\t}\n\t\t});\n#endif\n\t\t#endregion\n\n#if !BROWSER\n\t\t// Set up the HTTP server.\n\t\tOpenTaiko.HttpEventReporter = new HttpEventReporter(\"localhost\", OpenTaiko.ConfigIni.nGameEventBroadcastingPort);\n\t\tif (OpenTaiko.ConfigIni.bEnableGameEventBroadcasting)\n\t\t\tOpenTaiko.HttpEventReporter.StartListening();\n#endif"
     ),
 ])
 

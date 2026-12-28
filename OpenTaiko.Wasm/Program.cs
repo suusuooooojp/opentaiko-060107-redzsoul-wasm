@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Text;
 using System.Text.Json;
+using FDK;
 using HarfBuzzSharp;
 using Microsoft.Data.Sqlite;
 using SkiaSharp;
@@ -55,6 +56,9 @@ internal static partial class JsHostBridge {
 
     [JSImport("reportChecksJson", "host-bridge.js")]
     internal static partial void ReportChecksJson(string json);
+
+    [JSImport("reportGameStateJson", "host-bridge.js")]
+    internal static partial void ReportGameStateJson(string json);
 }
 
 [System.Runtime.Versioning.SupportedOSPlatform("browser")]
@@ -67,6 +71,42 @@ internal static partial class WebAudioJs {
 
     [JSImport("waSetMasterVolume", "webaudio-bridge.js")]
     internal static partial void SetMasterVolume(double vol);
+
+    [JSImport("waSetGroupVolume", "webaudio-bridge.js")]
+    internal static partial void SetGroupVolume(int groupId, double vol);
+
+    [JSImport("waRegisterAndDecode", "webaudio-bridge.js")]
+    internal static partial int RegisterAndDecode(byte[] bytes, int groupId);
+
+    [JSImport("waGetDurationMs", "webaudio-bridge.js")]
+    internal static partial double GetDurationMs(int id);
+
+    [JSImport("waPlay", "webaudio-bridge.js")]
+    internal static partial bool Play(int id, bool fromStart, bool loop);
+
+    [JSImport("waStop", "webaudio-bridge.js")]
+    internal static partial void Stop(int id);
+
+    [JSImport("waPause", "webaudio-bridge.js")]
+    internal static partial void Pause(int id);
+
+    [JSImport("waSetVolume", "webaudio-bridge.js")]
+    internal static partial void SetVolume(int id, double vol);
+
+    [JSImport("waSetPan", "webaudio-bridge.js")]
+    internal static partial void SetPan(int id, double pan);
+
+    [JSImport("waSetPlaybackRate", "webaudio-bridge.js")]
+    internal static partial void SetPlaybackRate(int id, double rate);
+
+    [JSImport("waGetPositionMs", "webaudio-bridge.js")]
+    internal static partial double GetPositionMs(int id);
+
+    [JSImport("waIsPlaying", "webaudio-bridge.js")]
+    internal static partial bool IsPlaying(int id);
+
+    [JSImport("waDispose", "webaudio-bridge.js")]
+    internal static partial void Dispose(int id);
 }
 
 [System.Runtime.Versioning.SupportedOSPlatform("browser")]
@@ -75,8 +115,34 @@ public static partial class HostExports {
     private static bool _glReady;
     private static int _lastKeyCount;
     private static string _lastKey = "";
+    private static OpenTaiko.OpenTaiko? _game;
+    private static bool _gameRunning;
+    private static double _startTimeMs = -1;
+    private static string? _gameError;
 
     internal static void MarkGlReady() => _glReady = true;
+
+    internal static void WireWebAudioHooks() {
+        WebAudioHooks.GetCurrentTimeMs = () => WebAudioJs.GetCurrentTimeMs();
+        WebAudioHooks.SetMasterVolume = (v) => WebAudioJs.SetMasterVolume(v);
+        WebAudioHooks.SetGroupVolume = (g, v) => WebAudioJs.SetGroupVolume(g, v);
+        WebAudioHooks.DecodeAudioSync = (bytes, g) => WebAudioJs.RegisterAndDecode(bytes, g);
+        WebAudioHooks.LoadSoundFile = (path, g) => {
+            var bytes = File.ReadAllBytes(path);
+            return WebAudioJs.RegisterAndDecode(bytes, g);
+        };
+        WebAudioHooks.GetDurationMs = (id) => WebAudioJs.GetDurationMs(id);
+        WebAudioHooks.Play = (id, fromStart, loop) => WebAudioJs.Play(id, fromStart, loop);
+        WebAudioHooks.Stop = (id) => WebAudioJs.Stop(id);
+        WebAudioHooks.Pause = (id) => WebAudioJs.Pause(id);
+        WebAudioHooks.SetVolume = (id, v) => WebAudioJs.SetVolume(id, v);
+        WebAudioHooks.SetPan = (id, p) => WebAudioJs.SetPan(id, p);
+        WebAudioHooks.SetPlaybackRate = (id, r) => WebAudioJs.SetPlaybackRate(id, r);
+        WebAudioHooks.GetPositionMs = (id) => WebAudioJs.GetPositionMs(id);
+        WebAudioHooks.IsPlaying = (id) => WebAudioJs.IsPlaying(id);
+        WebAudioHooks.Dispose = (id) => WebAudioJs.Dispose(id);
+        WebAudioHooks.Enabled = true;
+    }
 
     [JSExport]
     public static void OnKeyEvent(string code, bool pressed, bool repeat) {
@@ -85,11 +151,86 @@ public static partial class HostExports {
             _lastKeyCount++;
             Console.WriteLine($"[Input] keydown {code} (#{_lastKeyCount})");
         }
+        var mapped = BrowserInputBridge.MapDomCodeToSlimDXKey(code);
+        if (mapped != SlimDXKeys.Key.Unknown) {
+            BrowserInputBridge.OnKeyInput?.Invoke(mapped, pressed);
+        }
+    }
+
+    [JSExport]
+    public static string StartGame(int width, int height) {
+        if (_gameRunning) {
+            return JsonSerializer.Serialize(new { ok = true, status = "already_running" });
+        }
+        try {
+            const string vfsRoot = "/opentaiko";
+            if (!Directory.Exists(vfsRoot)) {
+                return JsonSerializer.Serialize(new { ok = false, error = "VFS root /opentaiko not mounted" });
+            }
+            Directory.SetCurrentDirectory(vfsRoot);
+            WireWebAudioHooks();
+            SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
+
+            _game = new OpenTaiko.OpenTaiko();
+            _game.BrowserInit(width, height);
+            _gameRunning = true;
+            _gameError = null;
+            _startTimeMs = -1;
+
+            string stageName = OpenTaiko.OpenTaiko.rCurrentStage?.GetType().Name ?? "null";
+            var payload = JsonSerializer.Serialize(new {
+                ok = true,
+                status = "running",
+                stage = stageName,
+                skinName = OpenTaiko.OpenTaiko.ConfigIni?.strSystemSkinSubfolderFullName ?? "",
+                resolution = $"{width}x{height}",
+                exeFolder = OpenTaiko.OpenTaiko.strEXEのあるフォルダ,
+            });
+            JsHostBridge.ReportGameStateJson(payload);
+            JsHostBridge.SetHudStatus($"OpenTaiko 0.6.0.107 RUNNING | Stage:{stageName} | Audio:{WebAudioJs.GetState()}");
+            return payload;
+        } catch (Exception ex) {
+            _gameError = ex.ToString();
+            Console.Error.WriteLine("[OpenTaiko.Wasm] StartGame failed: " + _gameError);
+            var payload = JsonSerializer.Serialize(new { ok = false, error = ex.Message, detail = ex.ToString() });
+            JsHostBridge.ReportGameStateJson(payload);
+            JsHostBridge.SetHudStatus("OpenTaiko StartGame error: " + ex.Message);
+            return payload;
+        }
     }
 
     [JSExport]
     public static void TickFrame(double nowMs, double dtSec) {
         _frameCount++;
+        if (_gameRunning && _game != null) {
+            if (_startTimeMs < 0) _startTimeMs = nowMs;
+            double totalMs = nowMs - _startTimeMs;
+            try {
+                _game.BrowserUpdate(dtSec, totalMs);
+                _game.BrowserRender(dtSec);
+            } catch (Exception ex) {
+                _gameError = ex.ToString();
+                _gameRunning = false;
+                Console.Error.WriteLine("[OpenTaiko.Wasm] Frame error: " + _gameError);
+                JsHostBridge.ReportGameStateJson(JsonSerializer.Serialize(new {
+                    ok = false,
+                    status = "frame_error",
+                    frame = _frameCount,
+                    error = ex.Message,
+                    detail = ex.ToString(),
+                }));
+                JsHostBridge.SetHudStatus("Frame error: " + ex.Message);
+                return;
+            }
+            if (_frameCount % 60 == 0) {
+                string stageName = OpenTaiko.OpenTaiko.rCurrentStage?.GetType().Name ?? "null";
+                JsHostBridge.SetHudStatus(
+                    $"OpenTaiko 0.6.0.107 | Stage:{stageName} | Audio:{WebAudioJs.GetState()} | Frames:{_frameCount}" +
+                    (_lastKeyCount > 0 ? $" | LastKey:{_lastKey}" : ""));
+            }
+            return;
+        }
+
         if (_glReady && _frameCount % 60 == 0) {
             JsHostBridge.SetHudStatus(
                 $"OpenTaiko 0.6.0.107 WASM | WebGL2 OK | Audio:{WebAudioJs.GetState()} | Frames:{_frameCount}" +
@@ -99,11 +240,22 @@ public static partial class HostExports {
 
     [JSExport]
     public static int GetFrameCount() => _frameCount;
+
+    [JSExport]
+    public static string GetGameStatus() {
+        return JsonSerializer.Serialize(new {
+            running = _gameRunning,
+            frameCount = _frameCount,
+            stage = OpenTaiko.OpenTaiko.rCurrentStage?.GetType().Name ?? "null",
+            error = _gameError,
+        });
+    }
 }
 
 internal class Program {
     static async Task Main(string[] args) {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        HostExports.WireWebAudioHooks();
         JsHostBridge.SetHudStatus("Running OpenTaiko 0.6.0.107 WASM subsystem verification...");
 
         var checks = new Dictionary<string, object?>();
@@ -215,6 +367,10 @@ internal class Program {
             currentTimeMs = WebAudioJs.GetCurrentTimeMs(),
         };
 
+        // 8. Check if RedzSoul skin + OpenTaiko assets are mounted in MEMFS
+        bool hasAssets = File.Exists("/opentaiko/System/RedzSoul-OpenTaiko-Skin/SkinConfig.ini");
+        checks["vfs_assets"] = new { ok = hasAssets, skinConfig = hasAssets };
+
         checks["allPassed"] = allPassed;
         string json = JsonSerializer.Serialize(checks);
         JsHostBridge.ReportChecksJson(json);
@@ -223,7 +379,11 @@ internal class Program {
             : "Some subsystem checks failed — see console.");
         Console.WriteLine("[OpenTaiko.Wasm] Verification summary: " + json);
 
-        // Keep app alive for rAF loop
+        if (allPassed && hasAssets) {
+            Console.WriteLine("[OpenTaiko.Wasm] Assets detected in /opentaiko — booting OpenTaiko 0.6.0.107...");
+            HostExports.StartGame(1280, 720);
+        }
+
         await Task.CompletedTask;
     }
 }

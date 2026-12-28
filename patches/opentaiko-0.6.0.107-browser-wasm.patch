@@ -220,10 +220,38 @@ index ee22568..dde8c35 100644
  			throw new FileNotFoundException(filename + " not found...");
  
 diff --git a/OpenTaiko/src/Common/OpenTaiko.cs b/OpenTaiko/src/Common/OpenTaiko.cs
-index 000a829..aa69f68 100644
+index 000a829..eaebd0d 100644
 --- a/OpenTaiko/src/Common/OpenTaiko.cs
 +++ b/OpenTaiko/src/Common/OpenTaiko.cs
-@@ -1974,9 +1974,11 @@ internal class OpenTaiko : Game {
+@@ -1872,9 +1872,10 @@ internal class OpenTaiko : Game {
+ 		#endregion
+ 
+ 		#region [ Discord Rpc initialisation]
++		StartupTime = DateTime.UtcNow;
++#if !BROWSER
+ 		DiscordClient = new DiscordRpcClient("939341030141096007");
+ 		DiscordClient?.Initialize();
+-		StartupTime = DateTime.UtcNow;
+ 		DiscordClient?.SetPresence(new RichPresence() {
+ 			Details = "",
+ 			State = "Startup",
+@@ -1884,12 +1885,15 @@ internal class OpenTaiko : Game {
+ 				LargeImageText = OpenTaiko.LargeImageText,
+ 			}
+ 		});
++#endif
+ 		#endregion
+ 
++#if !BROWSER
+ 		// Set up the HTTP server.
+ 		OpenTaiko.HttpEventReporter = new HttpEventReporter("localhost", OpenTaiko.ConfigIni.nGameEventBroadcastingPort);
+ 		if (OpenTaiko.ConfigIni.bEnableGameEventBroadcasting)
+ 			OpenTaiko.HttpEventReporter.StartListening();
++#endif
+ 
+ 		Trace.TraceInformation("Application successfully started.");
+ 
+@@ -1974,9 +1978,11 @@ internal class OpenTaiko : Game {
  				try {
  #pragma warning disable SYSLIB0011
  					if (EnumSongs.IsSongListEnumCompletelyDone) {
