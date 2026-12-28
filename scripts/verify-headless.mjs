@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+// Zero-dependency headless Chrome verifier using Node 22's built-in WebSocket + CDP.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const PORT = 8765;
+const CDP_PORT = 9222;
+const DIST_DIR = path.resolve(process.argv[2] || "dist/wwwroot");
+const SCREENSHOT_PATH = path.resolve(process.argv[3] || "/tmp/opentaiko-verify.png");
+const TIMEOUT_MS = Number(process.argv[4] || 45000);
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function waitForJson(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return await res.json();
+    } catch (_) {}
+    await sleep(250);
+  }
+  throw new Error(`Timed out waiting for ${url}`);
+}
+
+const server = spawn("python3", ["scripts/serve-dist.py", "--dir", DIST_DIR, "--port", String(PORT)], {
+  stdio: ["ignore", "pipe", "pipe"],
+});
+server.stdout.on("data", (d) => process.stdout.write(String(d)));
+server.stderr.on("data", (d) => process.stderr.write(String(d)));
+
+const chromeArgs = [
+  "--headless=new",
+  "--no-sandbox",
+  "--disable-dev-shm-usage",
+  "--disable-gpu-sandbox",
+  "--enable-webgl",
+  "--use-gl=angle",
+  "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader",
+  "--ignore-gpu-blocklist",
+  "--window-size=1280,720",
+  `--remote-debugging-port=${CDP_PORT}`,
+  `http://127.0.0.1:${PORT}/`,
+];
+const chrome = spawn("/usr/bin/google-chrome", chromeArgs, {
+  stdio: ["ignore", "ignore", "pipe"],
+});
+
+let ws = null;
+const consoleLogs = [];
+const exceptions = [];
+let nextId = 1;
+const pending = new Map();
+
+function send(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function cleanup(exitCode = 0) {
+  try { ws?.close(); } catch (_) {}
+  try { chrome.kill("SIGTERM"); } catch (_) {}
+  try { server.kill("SIGTERM"); } catch (_) {}
+  process.exit(exitCode);
+}
+
+try {
+  await sleep(800);
+  const targets = await waitForJson(`http://127.0.0.1:${CDP_PORT}/json`, 15000);
+  const page = targets.find((t) => t.type === "page") || targets[0];
+  if (!page?.webSocketDebuggerUrl) throw new Error("No CDP page target found");
+
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve, { once: true });
+    ws.addEventListener("error", reject, { once: true });
+  });
+
+  ws.addEventListener("message", (ev) => {
+    const msg = JSON.parse(String(ev.data));
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(JSON.stringify(msg.error)));
+      else resolve(msg.result);
+      return;
+    }
+    if (msg.method === "Runtime.consoleAPICalled") {
+      const text = (msg.params.args || []).map((a) => a.value ?? a.description ?? JSON.stringify(a)).join(" ");
+      consoleLogs.push(`[${msg.params.type}] ${text}`);
+      if (msg.params.type === "error" || text.includes("OpenTaiko") || text.includes("StartGame") || text.includes("Frame error") || text.includes("Checks:")) {
+        console.log(`[chrome:${msg.params.type}] ${text.slice(0, 500)}`);
+      }
+    } else if (msg.method === "Runtime.exceptionThrown") {
+      const d = msg.params.exceptionDetails;
+      const msgText = d.exception?.description || d.text || "unknown exception";
+      exceptions.push(msgText);
+      console.error(`[chrome:EXCEPTION] ${msgText.slice(0, 500)}`);
+    }
+  });
+
+  await send("Runtime.enable");
+  await send("Page.enable");
+
+  const start = Date.now();
+  let status = null;
+  while (Date.now() - start < TIMEOUT_MS) {
+    const res = await send("Runtime.evaluate", {
+      expression: "JSON.stringify(window.__otkStatus || null)",
+      returnByValue: true,
+    });
+    if (res?.result?.value) {
+      status = JSON.parse(res.result.value);
+      if (status && (status.phase === "running" || status.phase === "game_error" || status.phase === "error" || (status.phase === "ready" && status.assetsTotal === 0))) {
+        break;
+      }
+    }
+    await sleep(500);
+  }
+
+  // Send a test key event and let a few frames render
+  await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });
+  await send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "f" });
+  await sleep(1500);
+
+  const finalRes = await send("Runtime.evaluate", {
+    expression: "JSON.stringify({ status: window.__otkStatus || null, frames: window.__otkExports?.OpenTaikoWasm?.HostExports?.GetFrameCount?.() ?? -1, gameStatus: window.__otkExports?.OpenTaikoWasm?.HostExports?.GetGameStatus?.() ?? null })",
+    returnByValue: true,
+  });
+  const finalState = finalRes?.result?.value ? JSON.parse(finalRes.result.value) : null;
+
+  const shot = await send("Page.captureScreenshot", { format: "png" });
+  fs.writeFileSync(SCREENSHOT_PATH, Buffer.from(shot.data, "base64"));
+
+  console.log("\n=== HEADLESS CHROME REPORT ===");
+  console.log(JSON.stringify(finalState, null, 2));
+  console.log(`Screenshot saved: ${SCREENSHOT_PATH} (${fs.statSync(SCREENSHOT_PATH).size} bytes)`);
+  console.log(`Console entries: ${consoleLogs.length}, Uncaught exceptions: ${exceptions.length}`);
+
+  fs.writeFileSync("/tmp/opentaiko-chrome-console.log", consoleLogs.join("\n"));
+  await cleanup(0);
+} catch (err) {
+  console.error("[verify-headless] ERROR:", err);
+  await cleanup(1);
+}

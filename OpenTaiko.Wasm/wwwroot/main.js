@@ -101,7 +101,7 @@ try {
 
   setStatus("Starting .NET 10 browser-wasm runtime...");
   let emModule = null;
-  const { setModuleImports, getAssemblyExports, getConfig, runMain } = await dotnet
+  const { setModuleImports, getAssemblyExports, getConfig, runMain, Module: dotnetModule } = await dotnet
     .withDiagnosticTracing(false)
     .withConfig({
       environmentVariables: {
@@ -177,7 +177,8 @@ try {
   window.__otkExports = exports;
 
   // Mount assets into MEMFS before running OpenTaiko Main
-  await mountAssetManifest(emModule || globalThis.Module);
+  const activeModule = dotnetModule || emModule || globalThis.getDotnetRuntime?.(0)?.Module || globalThis.Module;
+  await mountAssetManifest(activeModule);
 
   // Wire keyboard input forwarding
   window.addEventListener("keydown", (e) => {

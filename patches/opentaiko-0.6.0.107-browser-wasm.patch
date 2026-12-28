@@ -1,5 +1,5 @@
 diff --git a/FDK/src/01.Framework/Core/Game.cs b/FDK/src/01.Framework/Core/Game.cs
-index 3d02407..66b75e1 100644
+index 3d02407..0d74971 100644
 --- a/FDK/src/01.Framework/Core/Game.cs
 +++ b/FDK/src/01.Framework/Core/Game.cs
 @@ -301,6 +301,13 @@ public abstract class Game : IDisposable {
@@ -72,7 +72,7 @@ index 3d02407..66b75e1 100644
  		Window_.SetWindowIcon(new ReadOnlySpan<RawImage>(GetIconData(strIconFileName)));
  
 diff --git a/FDK/src/02.Input/CInputKeyboard.cs b/FDK/src/02.Input/CInputKeyboard.cs
-index 8811f77..d5aca86 100644
+index 8811f77..0b310da 100644
 --- a/FDK/src/02.Input/CInputKeyboard.cs
 +++ b/FDK/src/02.Input/CInputKeyboard.cs
 @@ -3,6 +3,21 @@
@@ -98,7 +98,7 @@ index 8811f77..d5aca86 100644
  		this.Device = keyboard;
  		this.CurrentType = InputDeviceType.Keyboard;
 diff --git a/FDK/src/02.Input/CInputManager.cs b/FDK/src/02.Input/CInputManager.cs
-index 994f276..8b2c350 100644
+index 994f276..8a6d0b3 100644
 --- a/FDK/src/02.Input/CInputManager.cs
 +++ b/FDK/src/02.Input/CInputManager.cs
 @@ -28,6 +28,17 @@ public class CInputManager : IDisposable {
@@ -185,10 +185,21 @@ index 197124a..0c6cb9e 100644
  	}
  	public void tStopSound(bool pause) {
 diff --git a/FDK/src/03.Sound/SoundManager.cs b/FDK/src/03.Sound/SoundManager.cs
-index 0fac1ef..962a90a 100644
+index 0fac1ef..2b24731 100644
 --- a/FDK/src/03.Sound/SoundManager.cs
 +++ b/FDK/src/03.Sound/SoundManager.cs
-@@ -301,6 +301,13 @@ public class SoundManager   // : CSound
+@@ -260,8 +260,10 @@ public class SoundManager   // : CSound
+ 			//Bass.BASS_SetConfig( BASSConfig.BASS_CONFIG_UPDATETHREADS, 4 );
+ 			//Bass.BASS_SetConfig( BASSConfig.BASS_CONFIG_UPDATEPERIOD, 0 );
+ 
++#if !BROWSER
+ 			Trace.TraceInformation("BASS_CONFIG_UpdatePeriod=" + Bass.GetConfig(Configuration.UpdatePeriod));
+ 			Trace.TraceInformation("BASS_CONFIG_UpdateThreads=" + Bass.GetConfig(Configuration.UpdateThreads));
++#endif
+ 		}
+ 	}
+ 
+@@ -301,6 +303,13 @@ public class SoundManager   // : CSound
  		//-----------------
  		switch (SoundDeviceType) {
  			case ESoundDeviceType.Bass:
@@ -202,8 +213,26 @@ index 0fac1ef..962a90a 100644
  				SoundDevice = new CSoundDeviceBASS(SoundDelayBASS, SoundUpdatePeriodBASS);
  				break;
  
+diff --git a/FDK/src/04.Graphics/CTexture.cs b/FDK/src/04.Graphics/CTexture.cs
+index a9e5b10..7fb68c7 100644
+--- a/FDK/src/04.Graphics/CTexture.cs
++++ b/FDK/src/04.Graphics/CTexture.cs
+@@ -447,8 +447,13 @@ public class CTexture : IDisposable {
+ 		//-----
+ 
+ 		//拡大縮小の時の補完を指定------
++#if BROWSER
++		Game.Gl.TexParameter(GLEnum.Texture2D, GLEnum.TextureMinFilter, (int)TextureMinFilter.Nearest); // WebGL2 core
++		Game.Gl.TexParameter(GLEnum.Texture2D, GLEnum.TextureMagFilter, (int)TextureMinFilter.Nearest);
++#else
+ 		Game.Gl.TexParameterI(GLEnum.Texture2D, GLEnum.TextureMinFilter, (int)TextureMinFilter.Nearest); //この場合は補完しない
+ 		Game.Gl.TexParameterI(GLEnum.Texture2D, GLEnum.TextureMagFilter, (int)TextureMinFilter.Nearest);
++#endif
+ 		//------
+ 
+ 		Game.Gl.BindTexture(TextureTarget.Texture2D, 0); //バインドを解除することを忘れないように
 diff --git a/FDK/src/04.Graphics/CVideoDecoder.cs b/FDK/src/04.Graphics/CVideoDecoder.cs
-index ee22568..dde8c35 100644
+index ee22568..79ab466 100644
 --- a/FDK/src/04.Graphics/CVideoDecoder.cs
 +++ b/FDK/src/04.Graphics/CVideoDecoder.cs
 @@ -12,6 +12,12 @@ namespace FDK;
@@ -220,10 +249,42 @@ index ee22568..dde8c35 100644
  			throw new FileNotFoundException(filename + " not found...");
  
 diff --git a/OpenTaiko/src/Common/OpenTaiko.cs b/OpenTaiko/src/Common/OpenTaiko.cs
-index 000a829..eaebd0d 100644
+index 000a829..1c0092b 100644
 --- a/OpenTaiko/src/Common/OpenTaiko.cs
 +++ b/OpenTaiko/src/Common/OpenTaiko.cs
-@@ -1872,9 +1872,10 @@ internal class OpenTaiko : Game {
+@@ -1729,6 +1729,11 @@ internal class OpenTaiko : Game {
+ 		Trace.Indent();
+ 		try {
+ 			ESoundDeviceType soundDeviceType;
++#if BROWSER
++			if (OperatingSystem.IsBrowser()) {
++				soundDeviceType = ESoundDeviceType.Bass;
++			} else
++#endif
+ 			switch (OpenTaiko.ConfigIni.nSoundDeviceType) {
+ 				case 0:
+ 					soundDeviceType = ESoundDeviceType.Bass;
+@@ -1770,7 +1775,9 @@ internal class OpenTaiko : Game {
+ 				}
+ 				LoudnessMetadataScanner.ScanningStateChanged +=
+ 					(_, args) => actScanningLoudness.bIsActivelyScanning = args.IsActivelyScanning;
++#if !BROWSER
+ 				LoudnessMetadataScanner.StartBackgroundScanning();
++#endif
+ 
+ 				SongGainController = new SongGainController();
+ 				ConfigIniToSongGainControllerBinder.Bind(ConfigIni, SongGainController);
+@@ -1782,7 +1789,9 @@ internal class OpenTaiko : Game {
+ 				Trace.TraceInformation("Initialized loudness scanning, song gain control, and sound group level control.");
+ 			}
+ 
++#if !BROWSER
+ 			ShowWindowTitle();
++#endif
+ 			FDK.SoundManager.bIsTimeStretch = OpenTaiko.ConfigIni.bTimeStretch;
+ 			SoundManager.nMasterVolume = OpenTaiko.ConfigIni.nMasterVolume;
+ 			Trace.TraceInformation("サウンドデバイスの初期化を完了しました。");
+@@ -1872,9 +1881,10 @@ internal class OpenTaiko : Game {
  		#endregion
  
  		#region [ Discord Rpc initialisation]
@@ -235,7 +296,7 @@ index 000a829..eaebd0d 100644
  		DiscordClient?.SetPresence(new RichPresence() {
  			Details = "",
  			State = "Startup",
-@@ -1884,12 +1885,15 @@ internal class OpenTaiko : Game {
+@@ -1884,12 +1894,15 @@ internal class OpenTaiko : Game {
  				LargeImageText = OpenTaiko.LargeImageText,
  			}
  		});
@@ -251,7 +312,7 @@ index 000a829..eaebd0d 100644
  
  		Trace.TraceInformation("Application successfully started.");
  
-@@ -1974,9 +1978,11 @@ internal class OpenTaiko : Game {
+@@ -1974,9 +1987,11 @@ internal class OpenTaiko : Game {
  				try {
  #pragma warning disable SYSLIB0011
  					if (EnumSongs.IsSongListEnumCompletelyDone) {
@@ -263,11 +324,51 @@ index 000a829..eaebd0d 100644
  					}
  #pragma warning restore SYSLIB0011
  
+diff --git a/OpenTaiko/src/Lua/CLuaScript.cs b/OpenTaiko/src/Lua/CLuaScript.cs
+index a581658..b2234c7 100644
+--- a/OpenTaiko/src/Lua/CLuaScript.cs
++++ b/OpenTaiko/src/Lua/CLuaScript.cs
+@@ -78,6 +78,9 @@ class CLuaScript : IDisposable {
+ 	}
+ 
+ 	protected object[]? RunLuaCode(NamedLuaFunction luaFunction, params object[] args) {
++#if BROWSER
++		if (LuaScript == null) return null;
++#endif
+ 		try {
+ 			if (luaFunction.Func == null) {
+ 				LogNotification.PopWarning($"{this.GetType().Name} Warning: [{this.strScriptShort}] Function [{luaFunction.Name}] is called but undefined");
+@@ -184,6 +187,12 @@ class CLuaScript : IDisposable {
+ 		strSounsdDir = soundsDir ?? $"{dir}/Sounds";
+ 
+ 
++#if BROWSER
++		if (OperatingSystem.IsBrowser()) {
++			Trace.TraceWarning("[wasm] NLua reverse-P/Invoke unavailable in interp mode; skipping NLua binding for " + strDir);
++			return;
++		}
++#endif
+ 		LuaScript = new Lua();
+ 		LuaScript.LoadCLRPackage();
+ 		LuaScript.State.Encoding = Encoding.UTF8;
 diff --git a/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs b/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
-index 40034d6..2e66191 100644
+index 40034d6..433cdb7 100644
 --- a/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
 +++ b/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
-@@ -425,9 +425,11 @@ internal class CEnumSongs                           // #27060 2011.2.7 yyagi 曲
+@@ -90,6 +90,12 @@ internal class CEnumSongs                           // #27060 2011.2.7 yyagi 曲
+ 	/// 曲リストのキャッシュ(songlist.db)取得スレッドの開始
+ 	/// </summary>
+ 	public void StartEnumFromCache() {
++#if BROWSER
++		if (OperatingSystem.IsBrowser()) {
++			this.state = DTXEnumState.CompletelyDone;
++			return;
++		}
++#endif
+ 		this.thDTXFileEnumerate = new Thread(new ThreadStart(this.t曲リストの構築1));
+ 		this.thDTXFileEnumerate.Name = "曲リストの構築";
+ 		this.thDTXFileEnumerate.IsBackground = true;
+@@ -425,9 +431,11 @@ internal class CEnumSongs                           // #27060 2011.2.7 yyagi 曲
  	/// 曲リストのserialize
  	/// </summary>
  	private void SerializeSongList() {
@@ -279,7 +380,7 @@ index 40034d6..2e66191 100644
  	}
  
  	/// <summary>
-@@ -438,9 +440,11 @@ internal class CEnumSongs                           // #27060 2011.2.7 yyagi 曲
+@@ -438,9 +446,11 @@ internal class CEnumSongs                           // #27060 2011.2.7 yyagi 曲
  	public void Deserialize() {
  		try {
  			if (File.Exists($"{OpenTaiko.strEXEのあるフォルダ}songlist.db")) {
@@ -291,3 +392,20 @@ index 40034d6..2e66191 100644
  			}
  		} catch (Exception exception) {
  			this.Songs管理.listSongsDB = new();
+diff --git a/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs b/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
+index ee68600..907daa2 100644
+--- a/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
++++ b/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
+@@ -145,6 +145,12 @@ class ScriptBG : IDisposable {
+ 
+ 		if (!File.Exists(filePath)) return;
+ 
++#if BROWSER
++		if (OperatingSystem.IsBrowser()) {
++			Trace.TraceWarning("[wasm] NLua reverse-P/Invoke unavailable in interp mode; skipping ScriptBG Lua for " + filePath);
++			return;
++		}
++#endif
+ 		LuaScript = new Lua();
+ 		LuaScript.State.Encoding = Encoding.UTF8;
+ 		LuaSecurity.Secure(LuaScript);

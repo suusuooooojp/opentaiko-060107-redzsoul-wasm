@@ -37,11 +37,14 @@ public sealed class WebGL2Context : IGLContext {
     }
 
     public nint GetProcAddress(string proc, int? slot = null) {
-        return NativeGetProcAddress(proc);
+        var addr = NativeGetProcAddress(proc);
+        if (addr == 0) Console.WriteLine("[gl-null] " + proc);
+        return addr;
     }
 
     public bool TryGetProcAddress(string proc, out nint addr, int? slot = null) {
         addr = NativeGetProcAddress(proc);
+        if (addr == 0) Console.WriteLine("[gl-null] " + proc);
         return addr != 0;
     }
 

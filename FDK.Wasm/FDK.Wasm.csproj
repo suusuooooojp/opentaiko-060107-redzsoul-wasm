@@ -18,6 +18,7 @@
     <Compile Include="WebGL2Context.cs" />
     <Compile Include="BrowserInputBridge.cs" />
     <Compile Include="WebAudioHooks.cs" />
+    <Compile Include="WasmM2NTrampolines.cs" />
     <EmbeddedResource Include="../OpenTaiko-0.6.0.107/FDK/mplus-1p-medium.ttf" LogicalName="FDK.mplus-1p-medium.ttf" />
   </ItemGroup>
 
