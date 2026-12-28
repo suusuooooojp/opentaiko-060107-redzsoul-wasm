@@ -95,7 +95,7 @@ try {
     if (msg.method === "Runtime.consoleAPICalled") {
       const text = (msg.params.args || []).map((a) => a.value ?? a.description ?? JSON.stringify(a)).join(" ");
       consoleLogs.push(`[${msg.params.type}] ${text}`);
-      if (msg.params.type === "error" || text.includes("OpenTaiko") || text.includes("StartGame") || text.includes("Frame error") || text.includes("Checks:")) {
+      if (msg.params.type === "error" || text.includes("OpenTaiko") || text.includes("StartGame") || text.includes("Frame error") || text.includes("Checks:") || text.includes("[Draw]")) {
         console.log(`[chrome:${msg.params.type}] ${text.slice(0, 500)}`);
       }
     } else if (msg.method === "Runtime.exceptionThrown") {
