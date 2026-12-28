@@ -1,0 +1,26 @@
+# Build outputs
+**/bin/
+**/obj/
+dist/
+publish/
+render-dist/
+*.wasm.map
+*.tmp
+
+# External sources / large assets fetched by scripts
+OpenTaiko-0.6.0.107/
+RedzSoul-OpenTaiko-Skin/
+native/src/
+native/build/
+native/lib/*.a
+native/lib/*.o
+
+# Env / secrets
+.env
+.env.*
+*.token
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
