@@ -147,12 +147,12 @@ public static partial class HostExports {
 
     [JSExport]
     public static void OnKeyEvent(string code, bool pressed, bool repeat) {
+        var mapped = BrowserInputBridge.MapDomCodeToSlimDXKey(code);
         if (pressed && !repeat) {
             _lastKey = code;
             _lastKeyCount++;
-            Console.WriteLine($"[Input] keydown {code} (#{_lastKeyCount})");
+            Console.WriteLine($"[Input] keydown {code} -> {mapped} (#{_lastKeyCount})");
         }
-        var mapped = BrowserInputBridge.MapDomCodeToSlimDXKey(code);
         if (mapped != SlimDXKeys.Key.Unknown) {
             BrowserInputBridge.OnKeyInput?.Invoke(mapped, pressed);
         }

@@ -126,9 +126,26 @@ try {
   }
 
   // Send a test key event and let a few frames render
-  await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });
-  await send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "f" });
-  await sleep(1500);
+  const doNav = process.argv.includes("--nav");
+  if (doNav) {
+    await sleep(3000);
+    const s1 = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-title.png"), Buffer.from(s1.data, "base64"));
+    await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });
+    await sleep(120);
+    await send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "f" });
+    await sleep(2500);
+    const s2 = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-after-f.png"), Buffer.from(s2.data, "base64"));
+    await send("Input.dispatchKeyEvent", { type: "keyDown", code: "Enter", key: "Enter" });
+    await sleep(120);
+    await send("Input.dispatchKeyEvent", { type: "keyUp", code: "Enter", key: "Enter" });
+    await sleep(2500);
+  } else {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "f" });
+    await sleep(1500);
+  }
 
   const finalRes = await send("Runtime.evaluate", {
     expression: "JSON.stringify({ status: window.__otkStatus || null, frames: window.__otkExports?.OpenTaikoWasm?.HostExports?.GetFrameCount?.() ?? -1, gameStatus: window.__otkExports?.OpenTaikoWasm?.HostExports?.GetGameStatus?.() ?? null })",
