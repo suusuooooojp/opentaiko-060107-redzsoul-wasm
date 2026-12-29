@@ -149,13 +149,25 @@ try {
     const s3 = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-3-mode.png"), Buffer.from(s3.data, "base64"));
 
-    if (process.argv.includes("--select") || process.argv.includes("--play")) {
+    if (process.argv.includes("--select") || process.argv.includes("--play") || process.argv.includes("--config")) {
       await press("Enter", "Enter");
       await sleep(3000);
       const s4 = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-4-songselect.png"), Buffer.from(s4.data, "base64"));
 
-      if (process.argv.includes("--play")) {
+      if (process.argv.includes("--config")) {
+        // [SHIFT]+[F1] from CStageSongSelect opens CStageConfig
+        await send("Input.dispatchKeyEvent", { type: "keyDown", code: "ShiftLeft", key: "Shift", modifiers: 8 });
+        await sleep(80);
+        await send("Input.dispatchKeyEvent", { type: "keyDown", code: "F1", key: "F1", modifiers: 8 });
+        await sleep(120);
+        await send("Input.dispatchKeyEvent", { type: "keyUp", code: "F1", key: "F1", modifiers: 8 });
+        await sleep(80);
+        await send("Input.dispatchKeyEvent", { type: "keyUp", code: "ShiftLeft", key: "Shift" });
+        await sleep(3000);
+        const sc = await send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-5-config.png"), Buffer.from(sc.data, "base64"));
+      } else if (process.argv.includes("--play")) {
         // Open folder "OpenTaiko Chapter V"
         await press("Enter", "Enter");
         await sleep(3500);
