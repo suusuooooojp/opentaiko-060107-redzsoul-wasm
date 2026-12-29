@@ -224,7 +224,13 @@ public static partial class HostExports {
                 return;
             }
             string stageName = OpenTaiko.OpenTaiko.rCurrentStage?.GetType().Name ?? "null";
-            string hudStage = stageName == "CStage起動" ? "CStageStartUp" : stageName;
+            string hudStage = stageName switch {
+                "CStage起動" => "CStageStartUp",
+                "CStage曲読み込み" => "CStageSongLoading",
+                "CStage演奏ドラム画面" => "CStageGameDrum",
+                "CStage結果" => "CStageResult",
+                _ => stageName,
+            };
             if (_frameCount % 60 == 0 || hudStage != _lastStageName) {
                 _lastStageName = hudStage;
                 JsHostBridge.SetHudStatus(

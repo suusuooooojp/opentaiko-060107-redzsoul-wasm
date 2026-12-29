@@ -180,6 +180,26 @@ try {
         await sleep(8000);
         const s7 = await send("Page.captureScreenshot", { format: "png" });
         fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-7-game.png"), Buffer.from(s7.data, "base64"));
+
+        if (process.argv.includes("--drum")) {
+          // Hit Don (F/J) and Ka (D/K) alternating over ~10 seconds to test live drum input & judgement
+          const drumSeq = [
+            ["KeyF", "f"], ["KeyJ", "j"], ["KeyF", "f"], ["KeyD", "d"],
+            ["KeyJ", "j"], ["KeyF", "f"], ["KeyK", "k"], ["KeyJ", "j"],
+          ];
+          for (let round = 0; round < 20; round++) {
+            const [c, k] = drumSeq[round % drumSeq.length];
+            await send("Input.dispatchKeyEvent", { type: "keyDown", code: c, key: k });
+            await sleep(80);
+            await send("Input.dispatchKeyEvent", { type: "keyUp", code: c, key: k });
+            await sleep(220);
+            if (round === 10) {
+              const s8 = await send("Page.captureScreenshot", { format: "png" });
+              fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-8-drum.png"), Buffer.from(s8.data, "base64"));
+            }
+          }
+          await sleep(1000);
+        }
       }
     }
   } else {
