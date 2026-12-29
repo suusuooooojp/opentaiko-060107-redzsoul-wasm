@@ -149,11 +149,38 @@ try {
     const s3 = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-3-mode.png"), Buffer.from(s3.data, "base64"));
 
-    if (process.argv.includes("--select")) {
+    if (process.argv.includes("--select") || process.argv.includes("--play")) {
       await press("Enter", "Enter");
       await sleep(3000);
       const s4 = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-4-songselect.png"), Buffer.from(s4.data, "base64"));
+
+      if (process.argv.includes("--play")) {
+        // Open folder "OpenTaiko Chapter V"
+        await press("Enter", "Enter");
+        await sleep(3500);
+        // Move off "Close" bar onto "Katharsis (9C + Makotora Remix)"
+        await press("KeyK", "k");
+        await sleep(1500);
+        const s5 = await send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-5-folder.png"), Buffer.from(s5.data, "base64"));
+
+        // Select "Katharsis Remix" -> difficulty select
+        await press("Enter", "Enter");
+        await sleep(2000);
+        const s6 = await send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-6-diff.png"), Buffer.from(s6.data, "base64"));
+
+        // Move cursor: Back -> Options -> Easy (2x KeyK), then launch song!
+        await press("KeyK", "k");
+        await sleep(400);
+        await press("KeyK", "k");
+        await sleep(400);
+        await press("Enter", "Enter");
+        await sleep(8000);
+        const s7 = await send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-7-game.png"), Buffer.from(s7.data, "base64"));
+      }
     }
   } else {
     await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });

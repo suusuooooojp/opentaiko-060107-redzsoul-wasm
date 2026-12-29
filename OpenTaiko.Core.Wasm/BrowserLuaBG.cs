@@ -260,20 +260,86 @@ internal sealed unsafe class BrowserLuaBG : IDisposable {
         lua_setfield(_L, -2, name);
     }
 
+    [DllImport("lua54", EntryPoint = "lua_pushnil")]
+    private static extern void lua_pushnil(IntPtr L);
+
+    [DllImport("lua54", EntryPoint = "lua_seti")]
+    private static extern void lua_seti(IntPtr L, int idx, long n);
+
+    private void PushDefaultBoolTable(int count, bool value) {
+        lua_createtable(_L, count, 0);
+        for (int i = 0; i < count; i++) {
+            lua_pushboolean(_L, value ? 1 : 0);
+            lua_seti(_L, -2, i);
+        }
+    }
+
+    private void PushDefaultNumberTable(int count, double value) {
+        lua_createtable(_L, count, 0);
+        for (int i = 0; i < count; i++) {
+            lua_pushnumber(_L, value);
+            lua_seti(_L, -2, i);
+        }
+    }
+
+    private void PushDefaultStringTable(int count, string value) {
+        lua_createtable(_L, count, 0);
+        for (int i = 0; i < count; i++) {
+            lua_pushstring(_L, value);
+            lua_seti(_L, -2, i);
+        }
+    }
+
     public void SetConstValues(int playerCount, bool p1IsBlue, string lang, bool simpleMode) {
         if (_L == IntPtr.Zero) return;
+        string safeLang = lang ?? "en";
         lua_pushnumber(_L, playerCount); lua_setglobal(_L, "playerCount");
         lua_pushboolean(_L, p1IsBlue ? 1 : 0); lua_setglobal(_L, "p1IsBlue");
-        lua_pushstring(_L, lang); lua_setglobal(_L, "lang");
+        lua_pushstring(_L, safeLang); lua_setglobal(_L, "lang");
         lua_pushboolean(_L, simpleMode ? 1 : 0); lua_setglobal(_L, "simpleMode");
-        CallGlobal("setConstValues");
+        lua_pushboolean(_L, simpleMode ? 1 : 0); lua_setglobal(_L, "simplemode");
+        int t = lua_getglobal(_L, "setConstValues");
+        if (t == 6 /* LUA_TFUNCTION */) {
+            lua_pushnumber(_L, playerCount);
+            lua_pushboolean(_L, p1IsBlue ? 1 : 0);
+            lua_pushstring(_L, safeLang);
+            lua_pushboolean(_L, simpleMode ? 1 : 0);
+            PushDefaultStringTable(5, "Common");
+            PushDefaultStringTable(5, "Common");
+            int rc = lua_pcallk(_L, 6, 0, 0, IntPtr.Zero, IntPtr.Zero);
+            if (rc != 0) {
+                Console.Error.WriteLine($"[BrowserLuaBG] Error in setConstValues(): {GetString(_L, -1)}");
+                lua_settop(_L, 0);
+            }
+        } else {
+            lua_settop(_L, 0);
+        }
     }
 
     public void UpdateValues(double deltaTime, double fps) {
         if (_L == IntPtr.Zero) return;
         lua_pushnumber(_L, deltaTime); lua_setglobal(_L, "deltaTime");
         lua_pushnumber(_L, fps); lua_setglobal(_L, "fps");
-        lua_settop(_L, 0);
+        int t = lua_getglobal(_L, "updateValues");
+        if (t == 6 /* LUA_TFUNCTION */) {
+            lua_pushnumber(_L, deltaTime);
+            lua_pushnumber(_L, fps);
+            PushDefaultBoolTable(5, false);
+            lua_pushnumber(_L, 0);
+            lua_pushnumber(_L, 0);
+            lua_pushboolean(_L, 0);
+            PushDefaultNumberTable(5, 0);
+            PushDefaultNumberTable(5, 120);
+            PushDefaultBoolTable(5, false);
+            lua_pushnumber(_L, -1);
+            int rc = lua_pcallk(_L, 10, 0, 0, IntPtr.Zero, IntPtr.Zero);
+            if (rc != 0) {
+                Console.Error.WriteLine($"[BrowserLuaBG] Error in updateValues(): {GetString(_L, -1)}");
+                lua_settop(_L, 0);
+            }
+        } else {
+            lua_settop(_L, 0);
+        }
     }
 
     public void CallGlobal(string fnName) {

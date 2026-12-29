@@ -62,7 +62,7 @@ fi
 mkdir -p "${OUT_DIR}/Songs"
 if [[ "${PROFILE}" == "full" ]] && [[ -d "${OTK_DIR}/Songs" ]]; then
   cp -r "${OTK_DIR}/Songs/"* "${OUT_DIR}/Songs/" 2>/dev/null || true
-elif [[ "${PROFILE}" == "select" ]] && [[ -d "${OTK_DIR}/Songs/05 OpenTaiko Chapter V/180 - Katharsis Remix" ]]; then
+elif [[ "${PROFILE}" == "select" || "${PROFILE}" == "play" ]] && [[ -d "${OTK_DIR}/Songs/05 OpenTaiko Chapter V/180 - Katharsis Remix" ]]; then
   mkdir -p "${OUT_DIR}/Songs/05 OpenTaiko Chapter V"
   cp -r "${OTK_DIR}/Songs/05 OpenTaiko Chapter V/180 - Katharsis Remix" "${OUT_DIR}/Songs/05 OpenTaiko Chapter V/"
   [[ -f "${OTK_DIR}/Songs/05 OpenTaiko Chapter V/box.def" ]] && cp "${OTK_DIR}/Songs/05 OpenTaiko Chapter V/box.def" "${OUT_DIR}/Songs/05 OpenTaiko Chapter V/"
@@ -96,6 +96,18 @@ elif [[ "${PROFILE}" == "select" ]]; then
   mkdir -p "${SKIN_DST}/Graphics"
   cp "${SKIN_SRC}/Graphics/"*.png "${SKIN_DST}/Graphics/"
   for sub in 0_Startup 1_Title 2_Config 3_SongSelect 4_SongLoading 9_NamePlateEffect; do
+    if [[ -d "${SKIN_SRC}/Graphics/${sub}" ]]; then
+      cp -r "${SKIN_SRC}/Graphics/${sub}" "${SKIN_DST}/Graphics/${sub}"
+    fi
+  done
+  mkdir -p "${SKIN_DST}/Sounds"
+  for wav in "${SKIN_SRC}/Sounds/"*.ogg "${SKIN_SRC}/Sounds/"*.wav; do
+    [[ -f "$wav" ]] && cp "$wav" "${SKIN_DST}/Sounds/"
+  done
+elif [[ "${PROFILE}" == "play" ]]; then
+  mkdir -p "${SKIN_DST}/Graphics"
+  cp "${SKIN_SRC}/Graphics/"*.png "${SKIN_DST}/Graphics/"
+  for sub in 0_Startup 1_Title 2_Config 3_SongSelect 4_SongLoading 5_Game 6_Result 9_NamePlateEffect; do
     if [[ -d "${SKIN_SRC}/Graphics/${sub}" ]]; then
       cp -r "${SKIN_SRC}/Graphics/${sub}" "${SKIN_DST}/Graphics/${sub}"
     fi
