@@ -128,19 +128,26 @@ try {
   // Send a test key event and let a few frames render
   const doNav = process.argv.includes("--nav");
   if (doNav) {
+    const press = async (code, key) => {
+      await send("Input.dispatchKeyEvent", { type: "keyDown", code, key });
+      await sleep(120);
+      await send("Input.dispatchKeyEvent", { type: "keyUp", code, key });
+    };
     await sleep(3000);
     const s1 = await send("Page.captureScreenshot", { format: "png" });
-    fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-title.png"), Buffer.from(s1.data, "base64"));
-    await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });
-    await sleep(120);
-    await send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "f" });
-    await sleep(2500);
+    fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-1-title.png"), Buffer.from(s1.data, "base64"));
+
+    await press("KeyF", "f");
+    await sleep(4500);
     const s2 = await send("Page.captureScreenshot", { format: "png" });
-    fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-after-f.png"), Buffer.from(s2.data, "base64"));
-    await send("Input.dispatchKeyEvent", { type: "keyDown", code: "Enter", key: "Enter" });
-    await sleep(120);
-    await send("Input.dispatchKeyEvent", { type: "keyUp", code: "Enter", key: "Enter" });
-    await sleep(2500);
+    fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-2-entry.png"), Buffer.from(s2.data, "base64"));
+
+    await press("ArrowLeft", "ArrowLeft");
+    await sleep(400);
+    await press("Enter", "Enter");
+    await sleep(2200);
+    const s3 = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-3-mode.png"), Buffer.from(s3.data, "base64"));
   } else {
     await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });
     await send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "f" });

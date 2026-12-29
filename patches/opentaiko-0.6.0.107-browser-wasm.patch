@@ -8329,6 +8329,79 @@ index 40034d6..861e88e 100644
 +	}
 +#pragma warning restore SYSLIB0011
 +}
+diff --git a/OpenTaiko/src/Stages/02.Title/CStageTitle.cs b/OpenTaiko/src/Stages/02.Title/CStageTitle.cs
+index e1438f4..809d611 100644
+--- a/OpenTaiko/src/Stages/02.Title/CStageTitle.cs
++++ b/OpenTaiko/src/Stages/02.Title/CStageTitle.cs
+@@ -1,4 +1,4 @@
+-﻿using System.Diagnostics;
++using System.Diagnostics;
+ using System.Drawing;
+ using System.Reflection;
+ using FDK;
+@@ -92,6 +92,12 @@ internal class CStageTitle : CStage {
+ 	}
+ 
+ 	public void tReloadMenus() {
++#if BROWSER
++		if (this.pfMenuTitle == null)
++			this.pfMenuTitle = HPrivateFastFont.tInstantiateMainFont(OpenTaiko.Skin.Title_ModeSelect_Title_Scale[0]);
++		if (this.pfBoxText == null)
++			this.pfBoxText = HPrivateFastFont.tInstantiateBoxFont(OpenTaiko.Skin.Title_ModeSelect_Title_Scale[1]);
++#endif
+ 		if (this.pfMenuTitle != null && this.pfBoxText != null)
+ 			CMainMenuTab.tInitMenus(this.pfMenuTitle, this.pfBoxText, OpenTaiko.Tx.ModeSelect_Bar, OpenTaiko.Tx.ModeSelect_Bar_Chara);
+ 	}
+@@ -99,6 +105,9 @@ internal class CStageTitle : CStage {
+ 	public override void CreateManagedResource() {
+ 		this.pfMenuTitle = HPrivateFastFont.tInstantiateMainFont(OpenTaiko.Skin.Title_ModeSelect_Title_Scale[0]);
+ 		this.pfBoxText = HPrivateFastFont.tInstantiateBoxFont(OpenTaiko.Skin.Title_ModeSelect_Title_Scale[1]);
++#if BROWSER
++		if (CMainMenuTab.__Menus == null) tReloadMenus();
++#endif
+ 
+ 		base.CreateManagedResource();
+ 	}
+@@ -607,6 +616,9 @@ internal class CStageTitle : CStage {
+ 					for (int i = 0; i < usedMenusCount; i++) {
+ 						// Get Menu reference
+ 						CMainMenuTab _menu = CMainMenuTab.__Menus[usedMenus[i]];
++#if BROWSER
++						if (_menu == null) continue;
++#endif
+ 						CTexture _bar = _menu.barTex;
+ 						CTexture _chara = _menu.barChara;
+ 
+@@ -618,15 +630,29 @@ internal class CStageTitle : CStage {
+ 								_bar.color4 = CConversion.ColorToColor4(Color.DarkGray);
+ 							if (_chara != null)
+ 								_chara.color4 = CConversion.ColorToColor4(Color.DarkGray);
++#if BROWSER
++							var _bt = TitleTextureKey.ResolveTitleTexture(_menu.ttkBoxText, OpenTaiko.Skin.Title_VerticalText, true);
++							if (_bt != null) _bt.color4 = CConversion.ColorToColor4(Color.DarkGray);
++							var _tt = TitleTextureKey.ResolveTitleTexture(_menu.ttkTitle, OpenTaiko.Skin.Title_VerticalText);
++							if (_tt != null) _tt.color4 = CConversion.ColorToColor4(Color.DarkGray);
++#else
+ 							TitleTextureKey.ResolveTitleTexture(_menu.ttkBoxText, OpenTaiko.Skin.Title_VerticalText, true).color4 = CConversion.ColorToColor4(Color.DarkGray);
+ 							TitleTextureKey.ResolveTitleTexture(_menu.ttkTitle, OpenTaiko.Skin.Title_VerticalText).color4 = CConversion.ColorToColor4(Color.DarkGray);
++#endif
+ 						} else {
+ 							if (_bar != null)
+ 								_bar.color4 = CConversion.ColorToColor4(Color.White);
+ 							if (_chara != null)
+ 								_chara.color4 = CConversion.ColorToColor4(Color.White);
++#if BROWSER
++							var _bt = TitleTextureKey.ResolveTitleTexture(_menu.ttkBoxText, OpenTaiko.Skin.Title_VerticalText, true);
++							if (_bt != null) _bt.color4 = CConversion.ColorToColor4(Color.White);
++							var _tt = TitleTextureKey.ResolveTitleTexture(_menu.ttkTitle, OpenTaiko.Skin.Title_VerticalText);
++							if (_tt != null) _tt.color4 = CConversion.ColorToColor4(Color.White);
++#else
+ 							TitleTextureKey.ResolveTitleTexture(_menu.ttkBoxText, OpenTaiko.Skin.Title_VerticalText, true).color4 = CConversion.ColorToColor4(Color.White);
+ 							TitleTextureKey.ResolveTitleTexture(_menu.ttkTitle, OpenTaiko.Skin.Title_VerticalText).color4 = CConversion.ColorToColor4(Color.White);
++#endif
+ 						}
+ 
+ 						#endregion
 diff --git a/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs b/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
 index ee68600..f7a97b8 100644
 --- a/OpenTaiko/src/Stages/07.Game/Taiko/ScriptBG.cs
