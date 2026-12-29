@@ -120,9 +120,15 @@ index 994f276..8a6d0b3 100644
  		Context.ConnectionChanged += this.ConnectionChanged;
  		Deadzone = controller_deadzone;
 diff --git a/FDK/src/03.Sound/CSound.cs b/FDK/src/03.Sound/CSound.cs
-index 197124a..0c6cb9e 100644
+index 197124a..56b7ff1 100644
 --- a/FDK/src/03.Sound/CSound.cs
 +++ b/FDK/src/03.Sound/CSound.cs
+@@ -1,4 +1,4 @@
+-﻿using System.Collections.ObjectModel;
++using System.Collections.ObjectModel;
+ using System.Diagnostics;
+ using System.Runtime.InteropServices;
+ using FDK.BassMixExtension;
 @@ -37,6 +37,9 @@ public class CSound : IDisposable {
  	private static readonly Lufs DefaultGain = new Lufs(0.0);
  
@@ -133,7 +139,45 @@ index 197124a..0c6cb9e 100644
  
  	#region [ DTXMania用拡張 ]
  
-@@ -301,11 +304,13 @@ public class CSound : IDisposable {
+@@ -90,6 +93,11 @@ public class CSound : IDisposable {
+ 						Bass.ChannelSetAttribute(this.hBassStream, ChannelAttribute.Frequency, (float)(_Frequency * _PlaySpeed * nオリジナルの周波数));
+ 					}
+ 				}
++#if BROWSER
++				if (WebAudioHooks.Enabled && WebAudioId > 0) {
++					WebAudioHooks.SetPlaybackRate?.Invoke(WebAudioId, _PlaySpeed);
++				}
++#endif
+ 			}
+ 		}
+ 	}
+@@ -221,6 +229,12 @@ public class CSound : IDisposable {
+ 
+ 	private Lufs lufs音量 {
+ 		set {
++#if BROWSER
++			if (WebAudioHooks.Enabled && WebAudioId > 0) {
++				var db音量 = ((value.ToDouble() / 100.0) + 1.0).Clamp(0, 1);
++				WebAudioHooks.SetVolume?.Invoke(WebAudioId, db音量);
++			}
++#endif
+ 			if (this.IsBassSound) {
+ 				var db音量 = ((value.ToDouble() / 100.0) + 1.0).Clamp(0, 1);
+ 				Bass.ChannelSetAttribute(this._hBassStream, ChannelAttribute.Volume, (float)db音量);
+@@ -244,6 +258,12 @@ public class CSound : IDisposable {
+ 			return -9999;
+ 		}
+ 		set {
++#if BROWSER
++			if (WebAudioHooks.Enabled && WebAudioId > 0) {
++				float f位置 = Math.Min(Math.Max(value, -100), 100) / 100.0f;
++				WebAudioHooks.SetPan?.Invoke(WebAudioId, f位置);
++			}
++#endif
+ 			if (this.IsBassSound) {
+ 				float f位置 = Math.Min(Math.Max(value, -100), 100) / 100.0f;  // -100～100 → -1.0～1.0
+ 																			//var nodes = new BASS_MIXER_NODE[ 1 ] { new BASS_MIXER_NODE( 0, f位置 ) };
+@@ -301,11 +321,13 @@ public class CSound : IDisposable {
  		cs.tDispose();
  	}
  	public void PlayStart() {
@@ -147,7 +191,7 @@ index 197124a..0c6cb9e 100644
  		if (IsBassSound) {
  			if (looped) {
  				Bass.ChannelFlags(this.hBassStream, BassFlags.Loop, BassFlags.Loop);
-@@ -317,10 +322,12 @@ public class CSound : IDisposable {
+@@ -317,10 +339,12 @@ public class CSound : IDisposable {
  		tPlaySound(looped);
  	}
  	public void Stop() {
@@ -160,7 +204,7 @@ index 197124a..0c6cb9e 100644
  		tStopSound(true);
  		this.PauseCount++;
  	}
-@@ -344,6 +351,7 @@ public class CSound : IDisposable {
+@@ -344,6 +368,7 @@ public class CSound : IDisposable {
  	}
  	public bool IsPlaying {
  		get {
@@ -168,7 +212,7 @@ index 197124a..0c6cb9e 100644
  			// 基本的にはBASS_ACTIVE_PLAYINGなら再生中だが、最後まで再生しきったchannelも
  			// BASS_ACTIVE_PLAYINGのままになっているので、小細工が必要。
  			bool ret = (BassMixExtensions.ChannelIsPlaying(this.hBassStream));
-@@ -377,6 +385,7 @@ public class CSound : IDisposable {
+@@ -377,6 +402,7 @@ public class CSound : IDisposable {
  		//Debug.WriteLine( "Disposed: " + _bインスタンス削除 + " : " + Path.GetFileName( this.strファイル名 ) );
  	}
  	public void tPlaySound() {
@@ -176,7 +220,7 @@ index 197124a..0c6cb9e 100644
  		tPlaySound(false);
  	}
  	private void tPlaySound(bool bループする) {
-@@ -413,6 +422,7 @@ public class CSound : IDisposable {
+@@ -413,6 +439,7 @@ public class CSound : IDisposable {
  		}
  	}
  	public void tStopSound() {
@@ -184,6 +228,19 @@ index 197124a..0c6cb9e 100644
  		tStopSound(false);
  	}
  	public void tStopSound(bool pause) {
+@@ -506,6 +533,12 @@ public class CSound : IDisposable {
+ 		GC.SuppressFinalize(this);
+ 	}
+ 	private void Dispose(bool deleteWithManaged, bool deleteInstance) {
++#if BROWSER
++		if (WebAudioHooks.Enabled && WebAudioId > 0) {
++			WebAudioHooks.Dispose?.Invoke(WebAudioId);
++			WebAudioId = -1;
++		}
++#endif
+ 		if (this.IsBassSound) {
+ 			#region [ ASIO, WASAPI の解放 ]
+ 			//-----------------
 diff --git a/FDK/src/03.Sound/SoundManager.cs b/FDK/src/03.Sound/SoundManager.cs
 index 0fac1ef..2b24731 100644
 --- a/FDK/src/03.Sound/SoundManager.cs
@@ -7347,10 +7404,10 @@ index 5899c26..ad1baa4 100644
  		private void t曲リストの構築()
  		{
 diff --git a/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs b/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
-index 40034d6..ffac96e 100644
+index 40034d6..861e88e 100644
 --- a/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
 +++ b/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs
-@@ -1,451 +1,468 @@
+@@ -1,451 +1,470 @@
 -﻿using System.Diagnostics;
 -using System.Runtime.Serialization.Formatters.Binary;
 -
@@ -7955,7 +8012,8 @@ index 40034d6..ffac96e 100644
 +	/// 曲探索スレッドのサスペンド
 +	/// </summary>
 +	public void Suspend() {
-+		if (this.state != DTXEnumState.CompletelyDone &&
++		if (thDTXFileEnumerate != null &&
++			this.state != DTXEnumState.CompletelyDone &&
 +			((thDTXFileEnumerate.ThreadState & (System.Threading.ThreadState.Background)) != 0)) {
 +			// this.thDTXFileEnumerate.Suspend();		// obsoleteにつき使用中止
 +			this.Songs管理.bIsSuspending = true;
@@ -7968,7 +8026,7 @@ index 40034d6..ffac96e 100644
 +	/// 曲探索スレッドのレジューム
 +	/// </summary>
 +	public void Resume() {
-+		if (this.state == DTXEnumState.Suspended) {
++		if (thDTXFileEnumerate != null && this.state == DTXEnumState.Suspended) {
 +			if ((this.thDTXFileEnumerate.ThreadState & (System.Threading.ThreadState.WaitSleepJoin | System.Threading.ThreadState.StopRequested)) != 0) //
 +			{
 +				// this.thDTXFileEnumerate.Resume();	// obsoleteにつき使用中止
@@ -7985,6 +8043,7 @@ index 40034d6..ffac96e 100644
 +	/// 500ms * 10回＝5秒でタイムアウトし、サスペンド完了して無くてもブロック解除する
 +	/// </summary>
 +	public void WaitUntilSuspended() {
++		if (thDTXFileEnumerate == null) return;
 +		// 曲検索が一時中断されるまで待機
 +		for (int i = 0; i < 10; i++) {
 +			if (this.state == DTXEnumState.CompletelyDone ||

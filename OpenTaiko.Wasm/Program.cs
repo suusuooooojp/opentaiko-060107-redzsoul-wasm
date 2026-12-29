@@ -119,6 +119,7 @@ public static partial class HostExports {
     private static bool _gameRunning;
     private static double _startTimeMs = -1;
     private static string? _gameError;
+    private static string _lastStageName = "";
 
     internal static void MarkGlReady() => _glReady = true;
 
@@ -222,10 +223,12 @@ public static partial class HostExports {
                 JsHostBridge.SetHudStatus("Frame error: " + ex.Message);
                 return;
             }
-            if (_frameCount % 60 == 0) {
-                string stageName = OpenTaiko.OpenTaiko.rCurrentStage?.GetType().Name ?? "null";
+            string stageName = OpenTaiko.OpenTaiko.rCurrentStage?.GetType().Name ?? "null";
+            string hudStage = stageName == "CStage起動" ? "CStageStartUp" : stageName;
+            if (_frameCount % 60 == 0 || hudStage != _lastStageName) {
+                _lastStageName = hudStage;
                 JsHostBridge.SetHudStatus(
-                    $"OpenTaiko 0.6.0.107 | Stage:{stageName} | Audio:{WebAudioJs.GetState()} | Frames:{_frameCount}" +
+                    $"OpenTaiko 0.6.0.107 | Stage:{hudStage} | Audio:{WebAudioJs.GetState()} | Frames:{_frameCount}" +
                     (_lastKeyCount > 0 ? $" | LastKey:{_lastKey}" : ""));
             }
             return;
