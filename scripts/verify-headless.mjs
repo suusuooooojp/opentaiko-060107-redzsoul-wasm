@@ -148,6 +148,13 @@ try {
     await sleep(2200);
     const s3 = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-3-mode.png"), Buffer.from(s3.data, "base64"));
+
+    if (process.argv.includes("--select")) {
+      await press("Enter", "Enter");
+      await sleep(3000);
+      const s4 = await send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(SCREENSHOT_PATH.replace(/\.png$/, "-4-songselect.png"), Buffer.from(s4.data, "base64"));
+    }
   } else {
     await send("Input.dispatchKeyEvent", { type: "keyDown", code: "KeyF", key: "f" });
     await send("Input.dispatchKeyEvent", { type: "keyUp", code: "KeyF", key: "f" });
